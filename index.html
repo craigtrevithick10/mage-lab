@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Mage Lab</title>
+<style>
+:root{--bg:#141022;--ink:#f6eedf;--dim:#a79fbd;--gold:#ffd27a;--red:#ff6b5a;--mag:#b48cff;--panel:rgba(30,24,52,.92);--line:#3a3160}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+.bar{position:fixed;top:max(8px,env(safe-area-inset-top));display:flex;gap:6px;flex-wrap:wrap;z-index:5}
+#left{left:max(8px,env(safe-area-inset-left))} #right{right:max(8px,env(safe-area-inset-right));justify-content:flex-end}
+.bar button{background:var(--panel);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;font:700 13px system-ui;cursor:pointer;min-height:40px}
+.bar button.on{border-color:var(--gold);color:var(--gold);background:#2c2346}
+#book{position:fixed;left:max(8px,env(safe-area-inset-left));top:62px;display:flex;gap:5px;z-index:4;flex-wrap:wrap;max-width:60vw}
+#book.hide{display:none}
+#book .sp{background:var(--panel);border:1.5px solid var(--line);border-radius:10px;padding:3px 6px 4px;text-align:center;width:74px;cursor:pointer}
+#book .sp.on{border-color:var(--gold);box-shadow:0 0 12px rgba(255,210,122,.45)}
+#book svg{width:44px;height:44px;display:block;margin:0 auto}
+#book .nm{font:800 10px system-ui;color:var(--ink);white-space:nowrap}
+#book .pw{font:700 9px system-ui;color:var(--gold);letter-spacing:1px}
+#readout{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font:600 13px system-ui;color:var(--dim);white-space:nowrap;z-index:4;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+#readout b{color:var(--gold)}
+#tune{position:fixed;right:max(8px,env(safe-area-inset-right));top:62px;width:270px;background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;z-index:6;display:none}
+#tune.show{display:block} #tune h3{margin:0 0 6px;font-size:13px;letter-spacing:.08em;color:var(--gold)}
+#tune label{display:block;font-size:12px;color:var(--dim);margin:8px 0 2px} #tune label span{float:right;color:var(--ink);font-weight:700}
+#tune input{width:100%}
+#help{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,8,20,.72);z-index:10;overflow:auto}
+#help .card{max-width:660px;margin:16px;background:#211b38;border:2px solid var(--mag);border-radius:16px;padding:16px 20px}
+#help h2{margin:0 0 4px;color:var(--mag);letter-spacing:.06em} #help p{margin:6px 0;color:var(--dim)}
+#help table{border-collapse:collapse;width:100%;margin:8px 0} #help td{padding:3px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+#help td:first-child{color:var(--ink);font-weight:700;white-space:nowrap}
+#help td svg{width:38px;height:38px;display:block}
+#help.start .card>*:not(#bGo){display:none} #help.start .card{width:260px;padding:14px}
+#help button{margin-top:10px;width:100%;background:var(--mag);color:#1b1030;border:0;border-radius:10px;padding:12px;font:800 15px system-ui;cursor:pointer}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 18px system-ui;color:var(--dim);z-index:11;background:var(--bg)}
+</style></head><body>
+<canvas id="cv"></canvas>
+<div class="bar" id="left"><button id="bBook" class="on">📖 Spells</button></div>
+<div class="bar" id="right">
+  <button data-n="1">1 dummy</button><button data-n="3" class="on">3</button><button data-n="5">5</button><button id="bBalls">🎯 Incoming</button>
+  <button id="bSlow">🐢 Slow-mo</button><button id="bTune">⚙ Tune</button><button id="bReset">↺</button><button id="bHelp">?</button>
+</div>
+<div id="book"></div>
+<div id="tune"><h3>TUNE THE PHYSICS</h3>
+  <label>Spell power <span id="vPow"></span></label><input id="sPow" type="range" min="0.3" max="3" step="0.05" value="1">
+  <label>Dummy muscles (how stiff they hold) <span id="vMus"></span></label><input id="sMus" type="range" min="0.2" max="2.5" step="0.05" value="1">
+  <label>Dummy balance (how hard to knock over) <span id="vBal"></span></label><input id="sBal" type="range" min="0.2" max="2.5" step="0.05" value="1">
+  <label>How fussy the shape reading is <span id="vFus"></span></label><input id="sFus" type="range" min="0.5" max="1.5" step="0.05" value="1">
+</div>
+<div id="readout">Left circle = move · right circle = draw a spell pattern, then flick to throw it</div>
+<div id="help" class="start"><div class="card">
+  <h2>🧙 MAGE LAB</h2>
+  <p>Every spell has its own finger pattern. The harder the pattern, the stronger the spell. <b>Draw the pattern</b> in the right circle → the spell <b>loads</b> (glows in the mage's hand) → <b>flick</b> in the right circle to <b>throw</b> it. The dummies are real physics bodies, so every hit plays out differently.</p>
+  <table id="helpTab"></table>
+  <p><b>Left circle:</b> slide to walk, flick up to jump, slide down to crouch. <b>Throwing:</b> the flick's direction aims (flat = straight at them, up = higher). A tap throws straight at the nearest dummy. Hold still on the spell circle = drop the loaded spell.</p>
+  <p>Above the spell circle the game shows what it read from your drawing (and why, if it didn't work). Keyboard: 1–7 load a spell, F throw, A/D walk, W jump.</p>
+  <button id="bGo">START</button>
+</div></div>
+<div id="loading">Loading the physics…</div>
+<script type="module">
+// ======================================================================================
+// MAGE LAB (Craig, 2026-12-04). Side-on test area for the MAGE class of the explore + fight game idea.
+// Craig's rule: every spell has its own finger pattern; the harder the pattern, the stronger the spell.
+// Drawing the pattern LOADS the spell (it glows in the hand), then a flick THROWS it.
+// Start set (picked from mage-lab/spell-ideas.html): bolt, push wave, shield wall, fireball, blink, ice spikes, lightning.
+// The dummies are copied from fighter-lab/index.html (Rapier 2D ragdolls, joint motors as muscles, balance assist).
+// Spells act on them with real physics: one impulse at the contact point, a velocity change per body part for blasts and
+// waves, or a moving (kinematic) body for the wall and the ice spikes. No scripted reactions.
+// Units: metres, y up, ground at y = 0.
+// ======================================================================================
+const R = await import('https://cdn.jsdelivr.net/npm/@dimforge/rapier2d-compat@0.21.0/dist/rapier.mjs').then(m => m.default || m);
+await R.init();
+document.getElementById('loading').remove();
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const D2R = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t * t * (3 - 2 * t);
+const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+let W = 0, H = 0, S = 100, DPR = 1;
+// two circles like the Fighter Lab / Stick Brawl action pad: left = move, right = the SPELL circle (a bit bigger, it is drawn in)
+function padRects() {
+  const Rm = Math.min(H * 0.19, W * 0.125), Rs = Math.min(H * 0.22, W * 0.15), m = 26;
+  return { mv: { cx: Rm + m, cy: H - Rm - m, R: Rm }, sp: { cx: W - Rs - m, cy: H - Rs - m, R: Rs } };
+}
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; S = Math.min(H / 5, W / 10); }
+addEventListener('resize', resize); resize();
+
+// ---------------- tuning (sliders) ----------------
+const TUNE = { pow: 1, mus: 1, bal: 1, fus: 1 };
+for (const [k, s, v] of [['pow', 'sPow', 'vPow'], ['mus', 'sMus', 'vMus'], ['bal', 'sBal', 'vBal'], ['fus', 'sFus', 'vFus']]) {
+  const upd = () => { TUNE[k] = +$(s).value; $(v).textContent = (+$(s).value).toFixed(2) + '×'; };
+  $(s).oninput = upd; upd();
+}
+
+// ---------------- the spells (Craig's start set, in order of power) ----------------
+const SPELLS = {
+  bolt:      { n: 1, name: 'Magic bolt',   power: 1, col: '#c9a8ff', throw: 'snap',     shape: 'Straight line',  icon: 'M38,100 L162,100' },
+  wave:      { n: 2, name: 'Push wave',    power: 1, col: '#d6b8ff', throw: 'push',     shape: 'Bracket curve )', icon: 'M72,30 Q170,100 72,170' },
+  wall:      { n: 3, name: 'Shield wall',  power: 1, col: '#9f7bff', throw: 'over',     shape: 'Line straight down', icon: 'M100,30 L100,170' },
+  fire:      { n: 4, name: 'Fireball',     power: 2, col: '#ff8a3d', throw: 'over',     shape: 'Circle',         icon: 'M100,42 A58,58 0 1 0 100.1,42' },
+  blink:     { n: 5, name: 'Blink',        power: 2, col: '#7ad7ff', throw: 'flick',    shape: 'Tick ✓',         icon: 'M46,104 L80,140 L160,56' },
+  ice:       { n: 6, name: 'Ice spikes',   power: 2, col: '#bfefff', throw: 'under',    shape: 'Peak Λ',         icon: 'M42,160 L100,40 L158,160' },
+  lightning: { n: 7, name: 'Lightning',    power: 3, col: '#fff27a', throw: 'sky',      shape: 'Zig-zag ⚡',      icon: 'M128,28 L72,96 L128,104 L72,172' },
+};
+const SPELL_KEYS = Object.keys(SPELLS);
+const iconSvg = (k, w = 9) => { const s = SPELLS[k], st = s.icon.match(/M\s*([\d.]+),([\d.]+)/);
+  return `<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="94" fill="rgba(180,140,255,.12)" stroke="rgba(190,150,255,.6)" stroke-width="5"/><path d="${s.icon}" fill="none" stroke="${s.col}" stroke-width="${w * 1.6}" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${st[1]}" cy="${st[2]}" r="${w * 1.6}" fill="#fff"/></svg>`; };
+
+// ---------------- physics world ----------------
+let world, dummies = [], parts = [], kins = [];
+const G_GROUND = 0x0001;
+const grp = (member, filter) => (member << 16) | filter;
+// the dummy's body: [name, from, to, radius, mass, parent, joint point, joint range in "forward" degrees, hanging?]  (copied from the Fighter Lab)
+const BODY = [
+  ['pelvis', [0, 0.92], [0, 1.18], 0.12, 12, null],
+  ['chest',  [0, 1.18], [0, 1.50], 0.14, 20, 'pelvis', [0, 1.18], [-25, 70], false],
+  ['head',   [0, 1.66], null,       0.12, 5,  'chest',  [0, 1.52], [-50, 45], false],
+  ['thighB', [0, 0.95], [0, 0.50], 0.07, 7,  'pelvis', [0, 0.95], [-35, 115], true],
+  ['shinB',  [0, 0.50], [0, 0.08], 0.05, 4,  'thighB', [0, 0.50], [-150, 2], true],
+  ['thighF', [0, 0.95], [0, 0.50], 0.07, 7,  'pelvis', [0, 0.95], [-35, 115], true],
+  ['shinF',  [0, 0.50], [0, 0.08], 0.05, 4,  'thighF', [0, 0.50], [-150, 2], true],
+  ['armB',   [0, 1.45], [0, 1.17], 0.045, 2.2, 'chest', [0, 1.45], [-70, 175], true],
+  ['foreB',  [0, 1.17], [0, 0.90], 0.04, 1.6, 'armB',  [0, 1.17], [0, 150], true],
+  ['armF',   [0, 1.45], [0, 1.17], 0.045, 2.2, 'chest', [0, 1.45], [-70, 175], true],
+  ['foreF',  [0, 1.17], [0, 0.90], 0.04, 1.6, 'armF',  [0, 1.17], [0, 150], true],
+];
+const GUARD = { chest: 6, head: -4, thighB: -10, shinB: -12, thighF: 14, shinF: -6, armB: 35, foreB: 100, armF: 20, foreF: 95 };
+const STAND_Y = 1.05;
+
+function newWorld() {
+  if (world) try { world.free(); } catch (e) {}
+  world = new R.World({ x: 0, y: -9.81 });
+  world.timestep = 1 / 120;
+  try { world.integrationParameters.numSolverIterations = 8; } catch (e) {}
+  const g = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(0, -0.5));
+  world.createCollider(R.ColliderDesc.cuboid(400, 0.5).setFriction(1.1).setCollisionGroups(grp(G_GROUND, 0xffff)), g);
+  for (const x of [-18, 40]) { const w = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(x, 3)); world.createCollider(R.ColliderDesc.cuboid(0.3, 4).setCollisionGroups(grp(G_GROUND, 0xffff)), w); }
+  dummies = []; kins = [];
+}
+
+function makeDummy(x0, f, idx) {
+  const d = { f, idx, parts: {}, joints: [], hp: 100, state: 'stand', b: 1, mus: 1, t: 0, flash: {}, homeX: x0, hitT: 0 };
+  const bit = 1 << (idx + 1), others = 0xfffe & ~bit;
+  for (const [name, a, bEnd, r, m, parent, jp, range, hang] of BODY) {
+    const cx = x0 + (bEnd ? (a[0] + bEnd[0]) / 2 : a[0]), cy = bEnd ? (a[1] + bEnd[1]) / 2 : a[1];
+    const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(cx, cy).setLinearDamping(0.05).setAngularDamping(0.8).setCcdEnabled(true));
+    const hh = bEnd ? Math.abs(bEnd[1] - a[1]) / 2 : 0;
+    const cd = (bEnd ? R.ColliderDesc.capsule(hh, r) : R.ColliderDesc.ball(r)).setMass(m * (name.startsWith('shin') ? 0.7 : 1)).setFriction(0.8).setRestitution(0.05).setCollisionGroups(grp(bit, G_GROUND | others));
+    world.createCollider(cd, body);
+    if (name.startsWith('shin')) world.createCollider(R.ColliderDesc.cuboid(0.11, 0.035).setTranslation(f * 0.05, -hh - 0.045).setMass(m * 0.3).setFriction(1.2).setCollisionGroups(grp(bit, G_GROUND | others)), body);
+    const P = { name, body, hh, r, m, d };
+    d.parts[name] = P; parts.push(P);
+    if (parent) {
+      const pb = d.parts[parent], pc = pb.body.translation();
+      const jpw = { x: x0 + jp[0], y: jp[1] };
+      const data = R.JointData.revolute({ x: jpw.x - pc.x, y: jpw.y - pc.y }, { x: jpw.x - cx, y: jpw.y - cy });
+      const s = hang ? f : -f;
+      const lo = range[0] * s * D2R, hi = range[1] * s * D2R;
+      data.limitsEnabled = true; data.limits = [Math.min(lo, hi), Math.max(lo, hi)];
+      const j = world.createImpulseJoint(data, pb.body, body, true);
+      if (!j.configureMotorPosition) Object.setPrototypeOf(j, R.RevoluteImpulseJoint.prototype);
+      j.setContactsEnabled(false);
+      d.joints.push({ j, name, s, k: name.startsWith('thigh') || name.startsWith('shin') ? 1.6 : name === 'chest' ? 1.3 : name === 'head' ? 0.8 : 0.5 });
+    }
+  }
+  d.M = Object.values(d.parts).reduce((s, P) => s + P.body.mass(), 0);
+  setMuscles(d, 1);
+  dummies.push(d);
+  return d;
+}
+const JSIGN = 1;
+function setMuscles(d, m) {
+  d.mus = m;
+  for (const J of d.joints) { const k = 900 * J.k * m * TUNE.mus, damp = 2 * Math.sqrt(k) * 0.9; J.j.configureMotorPosition(JSIGN * J.s * (GUARD[J.name] || 0) * D2R, k, damp); }
+}
+function ends(P) {
+  const t = P.body.translation(), a = P.body.rotation(), sx = -Math.sin(a) * P.hh, sy = Math.cos(a) * P.hh;
+  return [{ x: t.x + sx, y: t.y + sy }, { x: t.x - sx, y: t.y - sy }];
+}
+function footY(d) { let y = 9; for (const n of ['shinB', 'shinF']) { const e = ends(d.parts[n]); y = Math.min(y, e[0].y, e[1].y); } return y - 0.08; }
+
+function dummyControl(d, dt) {   // copied from the Fighter Lab: muscles + balance + get-up
+  const pel = d.parts.pelvis.body, ch = d.parts.chest.body;
+  const pT = pel.translation(), pv = pel.linvel(), pa = pel.rotation(), ca = ch.rotation();
+  const tilt = Math.abs(pa), ctilt = Math.abs(ca), headY = d.parts.head.body.translation().y;
+  d.t += dt; d.hitT = Math.max(0, d.hitT - dt);
+  for (const k in d.flash) d.flash[k] = Math.max(0, d.flash[k] - dt * 4);
+  if (d.stun > 0) { d.stun = Math.max(0, d.stun - dt); if (d.state === 'stand') { const cb = d.parts.chest.body; cb.addForce({ x: cb.mass() * 3.5 * Math.sin(d.t * 7), y: 0 }, true); } }
+  if (d.state === 'stand') {
+    d.b = Math.min(1, d.b + dt * 0.45);
+    if (d.mus < 1 && d.stag <= 0 && !(d.stun > 0)) setMuscles(d, Math.min(1, d.mus + dt * 0.8));
+    if (tilt > 55 * D2R || ctilt > 70 * D2R || headY < 1.0 || pT.y < 0.62) { d.state = d.hp <= 0 ? 'ko' : 'down'; d.t = 0; d.b = 0; setMuscles(d, 0.12); }
+  } else if (d.state === 'down' || d.state === 'ko') {
+    d.b = 0;
+    let sp = 0; for (const n in d.parts) { const v = d.parts[n].body.linvel(); sp = Math.max(sp, Math.hypot(v.x, v.y)); }
+    if (d.t > (d.state === 'ko' ? 3.2 : 1.3) && sp < 1.2) { d.state = 'rise'; d.t = 0; if (d.hp <= 0) d.hp = 100; d.stun = 0; setMuscles(d, 1); }
+  } else if (d.state === 'rise') {
+    d.b = clamp(d.t / 0.9, 0, 1);
+    const L = clamp(d.t / 0.7, 0, 1), g = 9.81;
+    pel.addForce({ x: -L * d.M * 4 * pv.x, y: L * d.M * (30 * (STAND_Y - pT.y) - 6 * pv.y) + L * 0.55 * d.M * g }, true);
+    const ct = ch.translation(), cvv = ch.linvel(), mc = ch.mass();
+    ch.addForce({ x: L * mc * (40 * (pT.x - ct.x) - 8 * cvv.x), y: L * mc * (40 * (1.34 - ct.y) - 8 * cvv.y + g) }, true);
+    if (d.t > 1.4) { d.state = 'stand'; d.homeX = pT.x; }
+  }
+  if (d.stag > 0) d.stag -= dt;
+  const B = d.b * TUNE.bal * (d.stag > 0 ? d.stagK : 1) * (d.stun > 0 ? 0.75 : 1);
+  if (B > 0.001) {
+    for (const n of ['pelvis', 'chest', 'head']) { const bb = d.parts[n].body, I = bb.principalInertia(); bb.addTorque(B * I * (-260 * bb.rotation() - 30 * bb.angvel()), true); }
+    const feet = footY(d) < 0.12;
+    const fx = feet ? (ends(d.parts.shinB)[1].x + ends(d.parts.shinF)[1].x) / 2 : pT.x;
+    for (const [n, k] of [['pelvis', 1], ['chest', 1], ['head', 0.6]]) { const bb = d.parts[n].body, m = bb.mass(), t = bb.translation(), v = bb.linvel(); bb.addForce({ x: B * k * m * (55 * (fx - t.x) - 9 * v.x), y: 0 }, true); }
+    if (feet && d.state === 'stand') pel.addForce({ x: 0, y: clamp(B * d.M * (30 * (STAND_Y - pT.y) - 5 * pv.y), 0, 0.8 * d.M * 9.81) }, true);
+  }
+}
+function resetDummies(n) {
+  newWorld(); parts = []; shots = []; waves = []; bolts = []; balls = [];
+  const xs = n === 1 ? [4.5] : n === 3 ? [3.6, 5.2, 6.8] : [3.2, 4.4, 5.6, 6.8, 8.0];
+  xs.forEach((x, i) => makeDummy(player.x + x, -1, i));
+}
+
+// ---------------- reading the finger pattern ----------------
+// Same idea as classifyGesture in kick-lab/index.html (straightness + signed turning), grown for shapes with corners:
+// resample the stroke evenly, find CORNERS (sharp turns), then sort by corners / straightness / total turning / where the corner sits.
+function resample(raw, N) {
+  let L = 0; for (let i = 1; i < raw.length; i++) L += Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]);
+  const step = L / (N - 1), out = [[raw[0][0], raw[0][1]]]; let acc = 0, prev = [raw[0][0], raw[0][1]];
+  for (let i = 1; i < raw.length && out.length < N; i++) {
+    let cur = raw[i], d = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+    while (acc + d >= step && out.length < N) { const u = (step - acc) / d, p = [prev[0] + (cur[0] - prev[0]) * u, prev[1] + (cur[1] - prev[1]) * u]; out.push(p); prev = p; d = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]); acc = 0; }
+    acc += d; prev = cur;
+  }
+  while (out.length < N) out.push([raw[raw.length - 1][0], raw[raw.length - 1][1]]);
+  return { P: out, L };
+}
+function classify(raw) {
+  const res = (spell, why, info = '') => ({ spell, why, info });
+  if (!raw || raw.length < 3) return res(null, 'just a tap — draw a pattern');
+  const xs = raw.map(p => p[0]), ys = raw.map(p => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys), size = Math.max(bw, bh);
+  const N = 48, { P, L } = resample(raw, N);
+  if (L < 40 || size < 26) return res(null, 'too small — draw it bigger');
+  const F = TUNE.fus;   // fussiness slider: >1 = stricter
+  let turn = 0; const dir = i => Math.atan2(-(P[i + 1][1] - P[i][1]), P[i + 1][0] - P[i][0]);
+  for (let i = 1; i < N - 1; i++) turn += wrap(dir(i) - dir(i - 1));
+  const k = 3, cs = new Array(N).fill(0);
+  for (let i = k; i < N - k; i++) { const a = Math.atan2(-(P[i][1] - P[i - k][1]), P[i][0] - P[i - k][0]), b = Math.atan2(-(P[i + k][1] - P[i][1]), P[i + k][0] - P[i][0]); cs[i] = wrap(b - a); }
+  const corners = [];
+  for (let i = 4; i < N - 4; i++) {
+    const a = Math.abs(cs[i]);
+    if (a > 0.95 * F && a >= Math.abs(cs[i - 1]) && a >= Math.abs(cs[i + 1])) {
+      const last = corners[corners.length - 1];
+      if (last !== undefined && i - last < 5) { if (a > Math.abs(cs[last])) corners[corners.length - 1] = i; } else corners.push(i);
+    }
+  }
+  const s = P[0], e = P[N - 1], chord = Math.hypot(e[0] - s[0], e[1] - s[1]), straight = chord / L, closed = chord / size, aturn = Math.abs(turn);
+  const info = `${corners.length} corner${corners.length === 1 ? '' : 's'} · straightness ${straight.toFixed(2)} · turned ${Math.round(aturn / D2R)}°`;
+  const roundish = aturn > 4.0 / F && closed < 0.5 * (2 - F);
+  if (corners.length === 0) {
+    if (straight > 0.86 * F) { const dx = Math.abs(e[0] - s[0]), dy = Math.abs(e[1] - s[1]); return dy > 1.6 * dx ? res('wall', 'straight line up/down', info) : res('bolt', 'straight line', info); }
+    if (roundish) return res('fire', 'circle', info);
+    if (aturn > 4.0) return res(null, 'went round but didn\'t close — a circle must end where it started', info);
+    if (aturn > 0.9 * F && straight > 0.3) return res('wave', 'one smooth curve', info);
+    return res(null, 'a wobbly line — keep it straight, or one smooth curve', info);
+  }
+  if (corners.length === 1) {
+    const c = P[corners[0]], tol = 0.2 * size * F;
+    if (c[1] < s[1] - tol && c[1] < e[1] - tol) return res('ice', 'peak: up to a point, then down', info);
+    if (c[1] > s[1] + tol * 0.4 && e[1] < c[1] - tol) return res('blink', 'tick: down, then a long stroke up', info);
+    if (roundish) return res('fire', 'circle (with a corner)', info);
+    return res(null, 'one corner, but not a peak Λ or a tick ✓', info);
+  }
+  let alt = true; for (let i = 1; i < corners.length; i++) if (Math.sign(cs[corners[i]]) === Math.sign(cs[corners[i - 1]])) alt = false;
+  if (alt && corners.length <= 4) return res('lightning', 'zig-zag', info);
+  if (roundish && corners.length <= 2) return res('fire', 'circle (a bit square)', info);
+  if (roundish) return res(null, 'a box with corners — a circle must be round', info);
+  return res(null, alt ? 'too many zig-zags (2 or 3 corners)' : 'the corners don\'t zig-zag', info);
+}
+
+// ---------------- the player (pose-animated mage) ----------------
+const player = { x: 0, y: 0, vx: 0, vy: 0, f: 1, run: 0, phase: 0, cr: 0, loaded: null, cast: null, hide: 0, hurtT: 0 };
+// poses: "forward" degrees from straight down (0 = down, 90 = ahead, 180 = up). a1/a2 = casting arm (front), s1/s2 = staff arm, st = staff
+const IDLE = { lean: 4, crouch: 0.03, step: 0, a1: 18, a2: 55, s1: 28, s2: 70, st: 170 };
+const READY = { lean: 2, crouch: 0.05, step: 0, a1: 55, a2: 135, s1: 30, s2: 75, st: 168 };   // spell loaded: orb held up by the chest
+// throws: each spell type has its own SHAPE (Fighter Lab lesson) and Craig's kick rules: coil and HOLD before the release,
+// commit the lean, follow through. rel = when the spell leaves the hand.
+const THROWS = {
+  snap: { time: 0.34, rel: 0.46, keys: [   // bolt: pull the hand back to the shoulder, snap it straight out like a jab
+    [0, READY], [0.22, { lean: -6, crouch: 0.08, step: -0.05, a1: 15, a2: 160 }], [0.32, { lean: -7, crouch: 0.09, step: -0.06, a1: 14, a2: 162 }],
+    [0.46, { lean: 16, crouch: 0.06, step: 0.22, a1: 90, a2: 90 }], [0.66, { lean: 18, crouch: 0.07, step: 0.24, a1: 92, a2: 92 }], [1, IDLE]] },
+  push: { time: 0.6, rel: 0.5, keys: [   // wave: both hands (and the staff) pulled in low, then a big two-handed shove with a long step
+    [0, READY], [0.26, { lean: -12, crouch: 0.16, step: -0.08, a1: 20, a2: 150, s1: 15, s2: 150, st: 120 }], [0.4, { lean: -14, crouch: 0.19, step: -0.1, a1: 18, a2: 152, s1: 14, s2: 152, st: 118 }],
+    [0.5, { lean: 26, crouch: 0.1, step: 0.42, a1: 86, a2: 86, s1: 80, s2: 84, st: 100 }], [0.72, { lean: 28, crouch: 0.12, step: 0.46, a1: 88, a2: 88, s1: 82, s2: 86, st: 98 }], [1, IDLE]] },
+  over: { time: 0.52, rel: 0.5, keys: [   // fireball / wall: overhand throw — arm cocked behind the head, lean back, hold, then whip over with a step
+    [0, READY], [0.24, { lean: -14, crouch: 0.08, step: -0.06, a1: 205, a2: 235 }], [0.38, { lean: -17, crouch: 0.1, step: -0.07, a1: 208, a2: 238 }],
+    [0.5, { lean: 18, crouch: 0.06, step: 0.25, a1: 125, a2: 110 }], [0.62, { lean: 30, crouch: 0.12, step: 0.34, a1: 55, a2: 35 }], [0.76, { lean: 28, crouch: 0.12, step: 0.34, a1: 45, a2: 30 }], [1, IDLE]] },
+  under: { time: 0.5, rel: 0.5, keys: [   // ice: underhand bowl along the ground — arm swung far back low, deep crouch, sweep forward and up
+    [0, READY], [0.26, { lean: 14, crouch: 0.22, step: -0.04, a1: -55, a2: -40 }], [0.38, { lean: 16, crouch: 0.25, step: -0.05, a1: -58, a2: -42 }],
+    [0.5, { lean: 26, crouch: 0.24, step: 0.3, a1: 55, a2: 70 }], [0.66, { lean: 22, crouch: 0.16, step: 0.32, a1: 110, a2: 120 }], [1, IDLE]] },
+  flick: { time: 0.36, rel: 0.45, keys: [   // blink: crouch, then flick the orb forward and vanish after it
+    [0, READY], [0.28, { lean: 12, crouch: 0.22, step: -0.03, a1: 30, a2: 110 }], [0.45, { lean: 22, crouch: 0.06, step: 0.12, a1: 100, a2: 100 }], [1, IDLE]] },
+  sky: { time: 0.66, rel: 0.56, keys: [   // lightning: staff and hand raised high on the toes, hold, then slam the staff down to call the bolt
+    [0, READY], [0.28, { lean: -10, crouch: -0.04, step: -0.04, a1: 172, a2: 178, s1: 170, s2: 176, st: 182 }], [0.44, { lean: -12, crouch: -0.05, step: -0.05, a1: 175, a2: 180, s1: 172, s2: 178, st: 183 }],
+    [0.56, { lean: 30, crouch: 0.2, step: 0.25, a1: 70, a2: 60, s1: 62, s2: 55, st: 70 }], [0.78, { lean: 30, crouch: 0.2, step: 0.25, a1: 68, a2: 58, s1: 60, s2: 52, st: 68 }], [1, IDLE]] },
+};
+function poseAt(A, t) {
+  const K = A.keys;
+  for (let i = 0; i < K.length - 1; i++) if (t <= K[i + 1][0]) {
+    const u = ease((t - K[i][0]) / (K[i + 1][0] - K[i][0])), a = { ...IDLE, ...K[i][1] }, b = { ...IDLE, ...K[i + 1][1] }, o = {};
+    for (const k in a) o[k] = lerp(a[k], b[k], u);
+    return o;
+  }
+  return { ...IDLE, ...K[K.length - 1][1] };
+}
+let pose = { ...IDLE };
+
+function nearestDummy(dirSign, maxD = 10) {
+  let best = null, bd = maxD;
+  for (const d of dummies) { const x = d.parts.pelvis.body.translation().x, dx = x - player.x; if ((dirSign === 0 || Math.sign(dx) === dirSign) && Math.abs(dx) < bd) { bd = Math.abs(dx); best = d; } }
+  return best;
+}
+function faceNearest() { const d = nearestDummy(0); if (d) player.f = d.parts.pelvis.body.translation().x >= player.x ? 1 : -1; }
+
+// load and throw
+let lastRead = null;   // what the game read from the last drawing (shown above the spell circle)
+function loadSpell(k) { if (!SPELLS[k]) return; player.loaded = k; sfx('load', SPELLS[k].power); markBook(); }
+function throwSpell(dx, dy, len, tap) {   // dx, dy = the flick on screen (px); tap = no flick
+  const k = player.loaded; if (!k || player.cast) return false;
+  if (!tap && Math.abs(dx) > 12) player.f = Math.sign(dx); else faceNearest();
+  const ang = tap ? 0 : clamp(Math.atan2(-dy, Math.max(Math.abs(dx), 1)), -1.2, 1.35);
+  player.cast = { k, A: THROWS[SPELLS[k].throw], t: 0, T: THROWS[SPELLS[k].throw].time, aim: { f: player.f, ang, len, tap }, released: false, x0: player.x, stepDone: 0 };
+  player.loaded = null; markBook(); sfx('whoosh', 0.8);
+  return true;
+}
+
+// ---------------- spells in flight / on the ground ----------------
+let shots = [], waves = [], bolts = [], flashT = 0;
+function release(c) {
+  const k = c.k, a = c.aim, f = a.f, h = rig.hand, sp = SPELLS[k];
+  lastHit = null;
+  if (k === 'bolt' || k === 'fire') {
+    const v = k === 'bolt' ? 17 : 10.5, g = k === 'bolt' ? 0 : 3;
+    let ang = a.ang;
+    // aiming help: if a dummy is close to the flick's angle, aim at its chest
+    let best = null, bd = 0.34;
+    for (const d of dummies) { const c2 = d.parts.chest.body.translation(), dx = c2.x - h.x; if (Math.sign(dx) !== f || Math.abs(dx) > 11) continue;
+      const tt = Math.abs(dx) / v, phi = Math.atan2(c2.y - h.y + 0.5 * g * tt * tt, Math.abs(dx)); if (Math.abs(phi - ang) < bd) { bd = Math.abs(phi - ang); best = phi; } }
+    if (best !== null) ang = best;
+    shots.push({ k, x: h.x, y: h.y, vx: f * Math.cos(ang) * v, vy: Math.sin(ang) * v, g, r: k === 'bolt' ? 0.07 : 0.15, m: k === 'bolt' ? 1.6 : 2.2, col: sp.col, t: 0, life: 2.2, trail: [] });
+  } else if (k === 'wave') {
+    waves.push({ x: h.x, dir: f, t: 0, hit: new Set(), hitD: new Set(), max: 7.5, v: 8 });
+  } else if (k === 'wall' || k === 'ice' || k === 'blink') {
+    let tx;
+    if (k === 'wall') tx = player.x + f * 1.4;
+    else if (k === 'blink') tx = player.x + f * (a.tap ? 3 : clamp(a.len / padRects().sp.R * 3.4, 1.5, 5));
+    else { const d = nearestDummy(f, 9); tx = d ? d.parts.pelvis.body.translation().x : player.x + f * 3.5; }
+    tx = clamp(tx, -16.5, 38.5);
+    const T = k === 'wall' ? 0.22 : k === 'blink' ? 0.16 : 0.36, g = 16;
+    shots.push({ k, x: h.x, y: h.y, vx: (tx - h.x) / T, vy: (0.05 - h.y + 0.5 * g * T * T) / T, g, r: 0.1, col: sp.col, t: 0, life: T, tx, trail: [], ground: true });
+    if (k === 'blink') player.hide = T + 0.08;
+  } else if (k === 'lightning') {
+    const d = nearestDummy(f, 9), tx = d ? d.parts.pelvis.body.translation().x : player.x + f * 3.5;
+    shots.push({ k, x: h.x, y: h.y, vx: 0, vy: 14, g: 0, r: 0.1, col: sp.col, t: 0, life: 0.2, tx, trail: [], sky: true });
+  }
+  sfx(k === 'fire' ? 'fire' : 'whoosh', 1.1);
+}
+function updateShots(dt) {
+  for (const s of shots) {
+    const px = s.x, py = s.y;
+    s.t += dt; s.vy -= s.g * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+    s.trail.push({ x: s.x, y: s.y }); if (s.trail.length > 14) s.trail.shift();
+    if (s.sky) { if (s.t >= s.life) { s.dead = true; strike(s.tx); } continue; }
+    if (s.ground) {   // lobbed orbs: land on their spot
+      if (s.t >= s.life || s.y <= 0.02) { s.dead = true;
+        if (s.k === 'wall') makeWall(s.tx); else if (s.k === 'ice') makeSpikes(s.tx); else if (s.k === 'blink') blinkTo(s.tx); }
+      continue;
+    }
+    // bolt / fireball: did it touch a body part between last frame and now?
+    let hit = null;
+    for (const d of dummies) for (const n in d.parts) {
+      const P = d.parts[n], [e0, e1] = ends(P), [dist, u, t] = segDist({ x: px, y: py }, { x: s.x, y: s.y }, e0, e1);
+      if (dist < P.r + s.r && (!hit || u < hit.u)) hit = { d, P, u, point: { x: lerp(e0.x, e1.x, t), y: lerp(e0.y, e1.y, t) } };
+    }
+    if (hit) {
+      s.dead = true;
+      const v = Math.hypot(s.vx, s.vy), J = s.m * v * 1.35 * TUNE.pow;   // momentum the spell hands over (mass x speed x (1 + bounce))
+      hit.P.body.applyImpulseAtPoint({ x: s.vx / v * J, y: s.vy / v * J }, hit.point, true);
+      if (s.k === 'bolt') { const sev = J / 70; hurt(hit.d, hit.P, sev, Math.round(6 * (hit.P.name === 'head' ? 1.5 : 1)), hit.point); sparks(hit.point, s.vx, s.vy, J, s.col); report('MAGIC BOLT', hit.P, `push ${J.toFixed(0)}`); }
+      else explode(hit.point.x, hit.point.y, hit);
+    } else if (s.y < s.r) { s.dead = true; if (s.k === 'fire') explode(s.x, 0.05); else sparks({ x: s.x, y: 0.02 }, s.vx, -s.vy, 10, s.col); }
+    else if (s.t > s.life) s.dead = true;
+  }
+  shots = shots.filter(s => !s.dead);
+  // push wave: every body part it passes gets shoved (a velocity change, more at the top so they tip over backwards)
+  for (const w of waves) {
+    w.t += dt; w.x += w.dir * w.v * dt;
+    const fade = 1 - clamp((w.t * w.v) / w.max, 0, 1);
+    for (const d of dummies) for (const n in d.parts) {
+      const P = d.parts[n]; if (w.hit.has(P)) continue;
+      const c = P.body.translation(); if (Math.abs(c.x - w.x) > 0.3 || c.y > 2.3) continue;
+      w.hit.add(P);
+      const m = P.body.mass(), v = P.body.linvel(), dv = 4.2 * TUNE.pow * (0.6 + 0.4 * clamp(c.y / 1.6, 0, 1)) * (0.7 + 0.3 * fade);
+      P.body.applyImpulse({ x: m * Math.max(0, w.dir * dv - v.x * w.dir) * w.dir, y: m * 1.4 }, true);   // a little lift unloads the feet so they slide back too
+      if (!w.hitD.has(d)) { w.hitD.add(d); hurt(d, d.parts.chest, 0.85 * (0.7 + 0.3 * fade) * TUNE.pow, 4, c); report('PUSH WAVE', null, `shove ${dv.toFixed(1)} m/s`); }
+    }
+  }
+  waves = waves.filter(w => w.t * w.v < w.max);
+  for (const b of bolts) b.t += dt;
+  bolts = bolts.filter(b => b.t < 0.45);
+  flashT = Math.max(0, flashT - dt);
+}
+// a blast: every body part near the centre gets a velocity change away from it (bigger when closer) — the physics does the rest
+function explode(x, y, direct, Rb = 1.4, dv0 = 3.4, label = 'FIREBALL') {
+  let bestTxt = '';
+  for (const d of dummies) {
+    let tot = 0, near = null, nd = 9;
+    for (const n in d.parts) {
+      const P = d.parts[n], [e0, e1] = ends(P), [dist, u, t] = segDist({ x, y }, { x, y }, e0, e1); if (dist > Rb) continue;
+      const pt = { x: lerp(e0.x, e1.x, t), y: lerp(e0.y, e1.y, t) }, c = P.body.translation();
+      let ux = c.x - x, uy = c.y - y + 0.35; const L = Math.hypot(ux, uy) || 1; ux /= L; uy /= L;
+      const k = 1 - dist / Rb, dv = dv0 * k * TUNE.pow, m = P.body.mass();
+      P.body.applyImpulseAtPoint({ x: ux * m * dv, y: uy * m * dv }, pt, true);
+      tot += m * dv; if (dist < nd) { nd = dist; near = { P, pt }; }
+    }
+    if (near) { const avg = tot / d.M, dmg = Math.round(6 + 16 * avg / dv0); hurt(d, near.P, avg / 2.6, dmg, near.pt); bestTxt = `blast ${avg.toFixed(1)} m/s`; report(label, near.P, bestTxt); }
+  }
+  for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, v = 2 + Math.random() * 6; fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v + 1, life: 0.4 + Math.random() * 0.3, t: 0, kind: 'ember', col: label === 'FIREBALL' ? '#ffb070' : '#fff27a' }); }
+  fx.push({ x, y, life: 0.32, t: 0, kind: 'ring', r: 0.15, R: Rb, col: label === 'FIREBALL' ? '255,160,90' : '255,240,140' });
+  shake = Math.max(shake, 10); sfx('boom', 1);
+}
+// lightning: a bolt from the sky hits the highest body part near the spot: a sharp hit down + a stun (dazed, like the fighter's shield bash)
+function strike(x) {
+  let best = null;
+  for (const d of dummies) { const hd = d.parts.head.body.translation(); if (Math.abs(hd.x - x) < 0.9 && (!best || hd.y > best.y)) best = { d, y: hd.y }; }
+  const top = best ? best.d.parts.head.body.translation() : { x, y: 0 };
+  bolts.push({ x: top.x, y: top.y + (best ? 0.12 : 0), t: 0, seed: Math.random() * 1000 });
+  flashT = 0.12;
+  if (best) {
+    const d = best.d, P = d.parts.head, pt = { x: top.x, y: top.y + 0.1 }, J = 40 * TUNE.pow;
+    P.body.applyImpulseAtPoint({ x: -d.f * 0.25 * J, y: -J }, pt, true);
+    d.stun = 1.8; hurt(d, P, 0.8 * TUNE.pow, 20, pt); setMuscles(d, 0.3);
+    report('LIGHTNING', P, 'STUNNED 1.8 s');
+    fx.push({ x: pt.x, y: pt.y + 0.35, vy: 1, life: 1.1, t: 0, kind: 'num', n: 'STUNNED', col: '#fff27a' });
+    explode(top.x, top.y - 0.2, null, 0.7, 1.4, 'LIGHTNING');
+    report('LIGHTNING', P, 'STUNNED 1.8 s'); lastHit = { d: d.idx, part: 'head', sev: 0.8, dmg: 20, stun: true };
+  } else explode(x, 0.05, null, 0.9, 2.2, 'LIGHTNING');
+  sfx('zap', 1);
+}
+// kinematic bodies (moved by us, pushed into the dummies by the physics engine): shield wall + ice spikes
+function makeKin(x, shape, h, rise, hold, sink, kind) {
+  const body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, -h - 0.02));
+  world.createCollider(shape.setFriction(0.6).setCollisionGroups(grp(G_GROUND, 0xffff)), body);
+  kins.push({ body, x, h, rise, hold, sink, t: 0, kind });
+}
+function makeWall(x) {
+  for (const K of kins) if (K.kind === 'wall' && K.t < K.rise + K.hold) K.t = K.rise + K.hold;   // one wall at a time: the old one sinks
+  makeKin(x, R.ColliderDesc.cuboid(0.09, 0.95).setTranslation(0, 0.95), 1.9, 0.16, 4, 0.3, 'wall');
+  sparks({ x, y: 0.05 }, 0, 4, 30, SPELLS.wall.col); sfx('boom', 0.5); report('SHIELD WALL', null, 'blocks for 4 s');
+}
+function makeSpikes(x) {
+  for (const [dx, h] of [[-0.22, 0.55], [0, 0.8], [0.22, 0.6]]) makeKin(x + dx, R.ColliderDesc.convexHull(new Float32Array([-0.1, 0, 0.1, 0, 0.0, h])), h, 0.17, 1.4, 0.35, 'spike');
+  for (const d of dummies) { const fx_ = (ends(d.parts.shinB)[1].x + ends(d.parts.shinF)[1].x) / 2; if (Math.abs(fx_ - x) < 0.45 && footY(d) < 0.5) { hurt(d, d.parts.shinF, 0.7 * TUNE.pow, 14, { x, y: 0.2 }); report('ICE SPIKES', d.parts.shinF, 'from the ground'); } }
+  sparks({ x, y: 0.05 }, 0, 5, 40, SPELLS.ice.col); sfx('ice', 1);
+}
+function updateKins(dt) {
+  for (const K of kins) {
+    K.t += dt;
+    const up = K.t < K.rise ? K.t / K.rise : K.t < K.rise + K.hold ? 1 : 1 - (K.t - K.rise - K.hold) / K.sink;
+    K.y = -K.h - 0.02 + (K.h + 0.02) * clamp(up, 0, 1);
+    K.body.setNextKinematicTranslation({ x: K.x, y: K.y });
+  }
+  for (const K of kins) if (K.t > K.rise + K.hold + K.sink) { world.removeRigidBody(K.body); K.dead = true; }
+  kins = kins.filter(K => !K.dead);
+}
+function blinkTo(x) {
+  for (const d of dummies) if (d.state === 'stand') { const dx = x - d.parts.pelvis.body.translation().x; if (Math.abs(dx) < 0.5) x = d.parts.pelvis.body.translation().x + Math.sign(dx || -player.f) * 0.5; }
+  for (let i = 0; i < 18; i++) { const a = Math.random() * 6.28; fx.push({ x: player.x, y: 1, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2, life: 0.4, t: 0, kind: 'ember', col: '#7ad7ff' }); }
+  player.x = x; player.hide = 0; player.vx = 0;
+  for (let i = 0; i < 18; i++) { const a = Math.random() * 6.28; fx.push({ x, y: 1, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3, life: 0.45, t: 0, kind: 'ember', col: '#7ad7ff' }); }
+  sfx('load', 2); report('BLINK', null, `moved to ${x.toFixed(1)} m`);
+}
+
+// a hit's effect on the dummy's balance, muscles and health (same numbers as the Fighter Lab)
+function hurt(d, P, sev, dmg, point) {
+  d.stag = Math.max(d.stag || 0, 0.12 + sev * 0.45); d.stagK = clamp(1.1 - sev, 0.1, 0.85);
+  d.b = Math.max(0, d.b - sev * (P && P.name === 'head' ? 1.2 : P && P.name.startsWith('shin') ? 1.4 : 0.8));
+  if (d.state === 'stand') setMuscles(d, clamp(1 - sev * 0.6, 0.2, 1));
+  d.hp -= dmg;
+  if (d.hp <= 0 && d.state === 'stand') { d.b = 0; setMuscles(d, 0.08); }
+  if (P) d.flash[P.name] = 1; d.hitT = 0.3;
+  hitStop = Math.max(hitStop, clamp(0.035 + sev * 0.05, 0.035, 0.11)); shake = Math.max(shake, clamp(sev * 14, 2, 16));
+  floater(point, dmg); sfx('hit', clamp(sev, 0.3, 1.2));
+  lastHit = { d: d.idx, part: P ? P.name : null, sev: +sev.toFixed(2), dmg };
+}
+let lastHit = null;
+function report(name, P, more) { $('readout').innerHTML = `<b>${name}</b>${P ? ' · hit the <b>' + partName(P.name) + '</b>' : ''} · ${more}`; }
+const partName = n => ({ pelvis: 'hips', chest: 'chest', head: 'head', thighB: 'back thigh', thighF: 'front thigh', shinB: 'back shin', shinF: 'front shin', armB: 'back arm', armF: 'front arm', foreB: 'back forearm', foreF: 'front forearm' })[n] || n;
+function segDist(p1, q1, p2, q2) {   // closest points between two segments -> [dist, s, t]
+  const d1x = q1.x - p1.x, d1y = q1.y - p1.y, d2x = q2.x - p2.x, d2y = q2.y - p2.y, rx = p1.x - p2.x, ry = p1.y - p2.y;
+  const a = d1x * d1x + d1y * d1y, e = d2x * d2x + d2y * d2y, f = d2x * rx + d2y * ry;
+  let s, t;
+  if (a < 1e-9 && e < 1e-9) { s = t = 0; }
+  else if (a < 1e-9) { s = 0; t = clamp(f / e, 0, 1); }
+  else { const c = d1x * rx + d1y * ry;
+    if (e < 1e-9) { t = 0; s = clamp(-c / a, 0, 1); }
+    else { const b = d1x * d2x + d1y * d2y, den = a * e - b * b;
+      s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0; t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); } } }
+  const cx = p1.x + d1x * s - (p2.x + d2x * t), cy = p1.y + d1y * s - (p2.y + d2y * t);
+  return [Math.hypot(cx, cy), s, t];
+}
+
+// ---------------- incoming balls (test: the shield wall stops them; a ball that hits you breaks a pattern you are drawing) ----------------
+let incoming = false, balls = [], ballT = 0, ballStats = { blocked: 0, hit: 0 };
+const BALL_KIND = [{ h: 'high', col: '#ff5a5a' }, { h: 'mid', col: '#ffd27a' }, { h: 'low', col: '#5cff8a' }];
+function spawnBall() {
+  const k = BALL_KIND[Math.floor(Math.random() * 3)], f = player.f, sx = player.x + f * 9;
+  if (k.h === 'high') { const t = 1.3, g = 14, sy = 1.0, tx = player.x + f * 0.05, ty = 1.7; balls.push({ ...k, x: sx, y: sy, vx: (tx - sx) / t, vy: (ty - sy + 0.5 * g * t * t) / t, g, r: 0.09, live: true, t: 0 }); }
+  else balls.push({ ...k, x: sx, y: k.h === 'mid' ? 1.22 : 0.55, vx: -f * 6, vy: 0, g: 0, r: 0.09, live: true, t: 0 });
+}
+function updateBalls(dt) {
+  if (incoming && (ballT -= dt) <= 0) { spawnBall(); ballT = 1.8 + Math.random() * 0.8; }
+  for (const b of balls) {
+    const px = b.x; b.t += dt; b.vy -= b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+    if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * 0.4; b.vx *= 0.6; b.g = 12; b.live = false; }
+    if (!b.live) continue;
+    for (const K of kins) if (K.kind === 'wall' && K.y > -0.5 && b.y < K.y + 1.9 && Math.sign(px - K.x) !== Math.sign(b.x - K.x)) { b.live = false; b.x = K.x + Math.sign(px - K.x) * 0.15; b.vx = -b.vx * 0.4; b.vy = 2; b.g = 12; ballStats.blocked++; fx.push({ x: b.x, y: b.y + 0.3, vy: 1, life: 0.8, t: 0, kind: 'num', n: 'BLOCKED', col: '#c9a8ff' }); sfx('hit', 0.4); }
+    if (!b.live) continue;
+    if (player.hide <= 0 && Math.abs(b.x - player.x) < 0.22 && b.y < 1.85 - player.cr * 0.4) {
+      ballStats.hit++; player.hurtT = 0.35; b.live = false; b.vx *= 0.15; b.g = 12; shake = 8; sfx('hit', 0.9);
+      let broke = false; for (const T of touches.values()) if (T.zone === 'spell' && T.mode === 'draw') { T.broken = true; broke = true; }
+      fx.push({ x: b.x, y: b.y + 0.3, vy: 1, life: 0.9, t: 0, kind: 'num', n: broke ? 'HIT — SPELL BROKEN' : 'HIT', col: '#ff6b5a' });
+    }
+  }
+  balls = balls.filter(b => b.t < 4);
+  if (incoming) $('readout').innerHTML = `🎯 Blocked by the wall <b>${ballStats.blocked}</b> · Hit you <b>${ballStats.hit}</b> · a hit while drawing breaks the spell`;
+}
+
+// ---------------- input: touch pads + keyboard ----------------
+const touches = new Map();
+let airTrail = [];   // the glowing line the mage's hand draws in the air while you draw
+cv.addEventListener('pointerdown', e => {
+  audioOn();
+  const Z = padRects(), inC = P => Math.hypot(e.clientX - P.cx, e.clientY - P.cy) < P.R * 1.08;
+  const zone = inC(Z.mv) ? 'move' : inC(Z.sp) ? 'spell' : null;
+  if (!zone) return;
+  cv.setPointerCapture(e.pointerId);
+  const T = { zone, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), pts: [[e.clientX, e.clientY]], hist: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
+  if (zone === 'spell') { T.mode = player.loaded ? 'throw' : 'draw'; if (T.mode === 'draw') airTrail = []; }
+  touches.set(e.pointerId, T);
+  if (zone === 'move') player.moveTouch = e.pointerId;
+});
+cv.addEventListener('pointermove', e => {
+  const T = touches.get(e.pointerId); if (!T) return;
+  T.x = e.clientX; T.y = e.clientY;
+  if (T.zone === 'spell') { T.pts.push([T.x, T.y]); return; }
+  const tn = performance.now(); T.hist.push({ x: T.x, y: T.y, t: tn });
+  while (T.hist.length > 2 && tn - T.hist[0].t > 160) T.hist.shift();
+  const h0 = T.hist[0], up = h0.y - T.y;
+  if (up > 55 && !T.jumped) { T.jumped = true; jump((T.x - h0.x) / up); }
+  if (T.jumped && T.y - h0.y > 40) T.jumped = false;
+});
+const endTouch = e => {
+  const T = touches.get(e.pointerId); if (!T) return; touches.delete(e.pointerId);
+  if (T.zone === 'move') { player.moveTouch = null; return; }
+  const dx = T.x - T.x0, dy = T.y - T.y0, len = Math.hypot(dx, dy), held = performance.now() - T.t0;
+  if (T.mode === 'throw') {
+    if (!player.loaded) return;
+    if (len < 18 && held > 700) { const k = player.loaded; player.loaded = null; markBook(); lastRead = { spell: null, why: SPELLS[k].name + ' dropped', info: '', pts: [], t: performance.now(), dropped: true }; fizzle(); return; }
+    throwSpell(dx, dy, len, len < 18);
+    return;
+  }
+  // draw: read the pattern
+  const r = T.broken ? { spell: null, why: 'you were hit while drawing', info: '' } : classify(T.pts);
+  lastRead = { ...r, pts: T.pts, t: performance.now() };
+  if (r.spell) { loadSpell(r.spell); $('readout').innerHTML = `Read: <b>${SPELLS[r.spell].name.toUpperCase()}</b> (${r.why}) · ${r.info}`; }
+  else { fizzle(); $('readout').innerHTML = `<b>FIZZLE</b> · ${r.why}${r.info ? ' · ' + r.info : ''}`; }
+};
+cv.addEventListener('pointerup', endTouch); cv.addEventListener('pointercancel', endTouch);
+function fizzle() { const h = rig ? rig.hand : { x: player.x, y: 1.2 }; for (let i = 0; i < 14; i++) fx.push({ x: h.x, y: h.y, vx: (Math.random() - 0.5) * 1.4, vy: 0.6 + Math.random() * 1.2, life: 0.9, t: 0, kind: 'smoke' }); sfx('fizzle', 1); }
+
+const keys = {};
+addEventListener('keydown', e => {
+  if (e.repeat) return; keys[e.code] = true; audioOn();
+  const k = e.code;
+  if (k === 'KeyW' || k === 'ArrowUp' || k === 'Space') jump(((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0));
+  const n = +k.replace('Digit', ''); if (n >= 1 && n <= 7) loadSpell(SPELL_KEYS[n - 1]);
+  if (k === 'KeyF' || k === 'Enter') throwSpell(0, 0, 0, true);
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+function jump(slope = 0) {
+  if (player.y > 0.001) return;
+  const big = player.cr > 0.5, dir = Math.abs(slope) > 0.45 ? Math.sign(slope) : 0;
+  player.vy = big ? 6.6 : 4.4;
+  if (dir) { player.vx = dir * (big ? 4.2 : 3.0); player.airLock = true; }
+  player.cr = 0; sfx('jump');
+}
+
+// ---------------- effects + sound ----------------
+let hitStop = 0, shake = 0, slow = false, now = 0;
+const fx = [];
+function sparks(p, ix, iy, J, col) {
+  const n = 8 + Math.min(22, J / 6), a0 = Math.atan2(iy, ix);
+  for (let i = 0; i < n; i++) { const a = a0 + (Math.random() - 0.5) * 1.6, v = 2 + Math.random() * 6; fx.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.35 + Math.random() * 0.25, t: 0, kind: 'ember', col: col || '#ffe0b0' }); }
+}
+function floater(p, n) { fx.push({ x: p.x, y: p.y + 0.25, vy: 1.1, life: 0.9, t: 0, kind: 'num', n }); }
+let AC = null;
+function audioOn() { if (!AC) try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} if (AC && AC.state === 'suspended') AC.resume(); }
+function noise(len, type, freq, vol, t) { const buf = AC.createBuffer(1, AC.sampleRate * len, AC.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length);
+  const src = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = buf; fl.type = type; fl.frequency.value = freq; src.connect(fl); fl.connect(g); g.connect(AC.destination); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); src.start(t); }
+function tone(f0, f1, len, vol, t, type = 'sine') { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len); o.connect(g); g.connect(AC.destination); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.start(t); o.stop(t + len + 0.02); }
+function sfx(kind, p = 1) {
+  if (!AC) return; const t = AC.currentTime;
+  if (kind === 'hit') { noise(0.12, 'lowpass', 900, clamp(0.25 * p, 0.12, 0.5), t); tone(140, 50, 0.16, clamp(0.3 * p, 0.1, 0.5), t); }
+  else if (kind === 'whoosh') noise(0.22, 'bandpass', 1400 + p * 500, 0.07, t);
+  else if (kind === 'load') { tone(440 * (1 + 0.25 * p), 880 * (1 + 0.25 * p), 0.18, 0.06, t, 'triangle'); tone(660, 1320, 0.25, 0.04, t + 0.06, 'triangle'); }
+  else if (kind === 'fizzle') noise(0.35, 'highpass', 2500, 0.05, t);
+  else if (kind === 'fire') noise(0.3, 'lowpass', 600, 0.12, t);
+  else if (kind === 'boom') { noise(0.4, 'lowpass', 400, 0.3 * p, t); tone(90, 35, 0.35, 0.35 * p, t); }
+  else if (kind === 'zap') { noise(0.25, 'highpass', 1800, 0.25, t); tone(1200, 80, 0.3, 0.12, t, 'sawtooth'); }
+  else if (kind === 'ice') { tone(1800, 900, 0.2, 0.06, t, 'square'); noise(0.2, 'highpass', 3000, 0.1, t); }
+  else tone(320, 520, 0.1, 0.05, t);
+}
+
+// ---------------- player update ----------------
+const dirv = (g, f) => ({ x: f * Math.sin(g * D2R), y: -Math.cos(g * D2R) });
+let rig = null;
+function updatePlayer(dt) {
+  let want = 0;
+  if (keys.KeyA || keys.ArrowLeft) want -= 1; if (keys.KeyD || keys.ArrowRight) want += 1;
+  if (player.moveTouch != null) { const T = touches.get(player.moveTouch); if (T) want = clamp((T.x - T.x0) / 70, -1, 1); }
+  let drawT = null; for (const T of touches.values()) if (T.zone === 'spell' && T.mode === 'draw') drawT = T;
+  let crouchWant = !!(keys.ArrowDown || keys.KeyC);
+  if (player.moveTouch != null) { const T = touches.get(player.moveTouch); if (T && T.y - T.y0 > 45) crouchWant = true; }
+  player.cr = lerp(player.cr, crouchWant && player.y <= 0.01 ? 1 : 0, clamp(dt * 12, 0, 1));
+  const top = Math.min(drawT ? 1.6 : player.cast ? 1.2 : 5.2, 5.2 - player.cr * 3.8);   // drawing = you can only creep
+  if (Math.abs(want) > 0.12 && !player.cast) player.f = want > 0 ? 1 : -1;
+  if (player.hide > 0) { player.hide -= dt; player.vx = 0; }
+  else if (!(player.airLock && player.y > 0)) player.vx = lerp(player.vx, want * top, clamp(dt * (player.y > 0 ? 3 : 10), 0, 1));
+  player.x += player.vx * dt;
+  for (const d of dummies) if (d.state === 'stand') { const x = d.parts.pelvis.body.translation().x, dx = player.x - x; if (Math.abs(dx) < 0.5) player.x = x + Math.sign(dx || -player.f) * 0.5; }
+  for (const K of kins) if (K.kind === 'wall' && K.y > -1.2) { const dx = player.x - K.x; if (Math.abs(dx) < 0.3) player.x = K.x + Math.sign(dx || -player.f) * 0.3; }
+  player.x = clamp(player.x, -17, 39);
+  player.vy -= 13 * dt; player.y = Math.max(0, player.y + player.vy * dt); if (player.y <= 0) { player.vy = Math.max(0, player.vy); player.airLock = false; }
+  player.run = Math.abs(player.vx); player.phase += player.vx * player.f * dt * 3.1;
+  player.hurtT = Math.max(0, player.hurtT - dt);
+  // pose
+  let target = player.loaded ? READY : drawT ? READY : IDLE;
+  if (player.cast) {
+    const c = player.cast; c.t += dt; const u = Math.min(1, c.t / c.T);
+    target = poseAt(c.A, u);
+    const step = target.step; player.x += (step - c.stepDone) * player.f * 0.9; c.stepDone = step;
+    if (!c.released && u >= c.A.rel) { c.released = true; rig = buildRig(); release(c); }
+    if (u >= 1) player.cast = null;
+  }
+  for (const k in target) pose[k] = player.cast ? target[k] : lerp(pose[k] ?? target[k], target[k], clamp(dt * 14, 0, 1));
+  // while drawing, the casting hand traces your finger's shape in the air
+  player.trace = null;
+  if (drawT && !player.cast) { const Z = padRects().sp, p = drawT.pts[drawT.pts.length - 1]; player.trace = { ox: (p[0] - Z.cx) / Z.R, oy: (p[1] - Z.cy) / Z.R }; }
+  rig = buildRig();
+  if (player.trace) { airTrail.push({ x: rig.hand.x, y: rig.hand.y }); if (airTrail.length > 160) airTrail.shift(); }
+}
+function ik(Sh, T, a, b) {
+  const dx = T.x - Sh.x, dy = T.y - Sh.y, dd = clamp(Math.hypot(dx, dy), 0.05, a + b - 1e-3);
+  const base = Math.atan2(dy, dx), off = Math.acos(clamp((a * a + dd * dd - b * b) / (2 * a * dd), -1, 1));
+  const e1 = { x: Sh.x + Math.cos(base + off) * a, y: Sh.y + Math.sin(base + off) * a }, e2 = { x: Sh.x + Math.cos(base - off) * a, y: Sh.y + Math.sin(base - off) * a };
+  return e1.y < e2.y ? e1 : e2;
+}
+function ikKnee(Sh, T, a, b, f) {
+  const dx = T.x - Sh.x, dy = T.y - Sh.y, d = clamp(Math.hypot(dx, dy), 0.05, a + b - 1e-3);
+  const base = Math.atan2(dy, dx), off = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
+  const e1 = { x: Sh.x + Math.cos(base + off) * a, y: Sh.y + Math.sin(base + off) * a }, e2 = { x: Sh.x + Math.cos(base - off) * a, y: Sh.y + Math.sin(base - off) * a };
+  return e1.x * f > e2.x * f ? e1 : e2;
+}
+function buildRig() {
+  const f = player.f, p = pose, run = clamp(player.run / 5.2, 0, 1), air = player.y > 0.02, cr = player.cr;
+  const bob = run * Math.abs(Math.sin(player.phase)) * 0.05;
+  const hip = { x: player.x, y: 0.95 - p.crouch - cr * 0.4 - run * 0.06 + bob * (1 - cr) + player.y };
+  const lean = p.lean + run * 10 + cr * 14, up = dirv(180 - lean, f);
+  const neck = { x: hip.x + up.x * 0.55, y: hip.y + up.y * 0.55 }, head = { x: neck.x + up.x * 0.16, y: neck.y + up.y * 0.16 }, sh = { x: hip.x + up.x * 0.5, y: hip.y + up.y * 0.5 };
+  const sw = Math.sin(player.phase), st = p.step;
+  let hf = 14 + run * 38 * sw + st * 30, hb = -12 - run * 38 * sw - st * 18;
+  let kf = hf - 6 - run * 40 * Math.max(0, -sw) - (air ? 50 : 0), kb = hb - 14 - run * 55 * Math.max(0, sw) - (air ? 40 : 0);
+  if (air) { hf += 30; hb += 10; }
+  const leg = (h, k) => { const kn = { x: hip.x + dirv(h, f).x * 0.45, y: hip.y + dirv(h, f).y * 0.45 }; const an = { x: kn.x + dirv(k, f).x * 0.43, y: kn.y + dirv(k, f).y * 0.43 }; return [kn, an]; };
+  hf += cr * 18; hb -= cr * 14;
+  let [knF, anF] = leg(hf, kf), [knB, anB] = leg(hb, kb);
+  if (!air) { const lift = Math.min(anF.y, anB.y) - 0.06; if (lift > 0) { hip.y -= lift; for (const q of [neck, head, sh, knF, anF, knB, anB]) q.y -= lift; } }
+  if (!air) { if (anF.y < 0.06) { anF = { x: anF.x, y: 0.06 }; knF = ikKnee(hip, anF, 0.45, 0.43, f); } if (anB.y < 0.06) { anB = { x: anB.x, y: 0.06 }; knB = ikKnee(hip, anB, 0.45, 0.43, f); } }
+  // staff arm (far side) + staff
+  const sh2 = { x: sh.x - f * 0.04, y: sh.y };
+  const el2 = { x: sh2.x + dirv(p.s1, f).x * 0.28, y: sh2.y + dirv(p.s1, f).y * 0.28 }, hand2 = { x: el2.x + dirv(p.s2, f).x * 0.27, y: el2.y + dirv(p.s2, f).y * 0.27 };
+  const sd = dirv(p.st, f), staffTop = { x: hand2.x + sd.x * 0.95, y: hand2.y + sd.y * 0.95 }, staffBot = { x: hand2.x - sd.x * 0.6, y: hand2.y - sd.y * 0.6 };
+  // casting arm (near side): posed, or tracing the finger's pattern while you draw
+  let el, hand;
+  if (player.trace && !player.cast) { hand = { x: sh.x + f * 0.3 + player.trace.ox * 0.24, y: sh.y + 0.08 - player.trace.oy * 0.24 }; el = ik(sh, hand, 0.28, 0.27); }
+  else { el = { x: sh.x + dirv(p.a1, f).x * 0.28, y: sh.y + dirv(p.a1, f).y * 0.28 }; hand = { x: el.x + dirv(p.a2, f).x * 0.27, y: el.y + dirv(p.a2, f).y * 0.27 }; }
+  return { hip, neck, head, sh, el, hand, sh2, el2, hand2, knF, anF, knB, anB, staffTop, staffBot, up };
+}
+
+// ---------------- main loop ----------------
+let camX = 2, last = performance.now(), acc = 0;
+function frame(ms) {
+  let dt = Math.min(0.05, (ms - last) / 1000); last = ms;
+  if (slow) dt *= 0.25;
+  now += dt;
+  if (hitStop > 0) { hitStop -= dt; dt = 0; }
+  if (dt > 0) {
+    updatePlayer(dt);
+    updateShots(dt); updateBalls(dt);
+    acc += dt;
+    while (acc >= world.timestep) {
+      updateKins(world.timestep);
+      for (const d of dummies) dummyControl(d, world.timestep);
+      world.step();
+      for (const d of dummies) for (const n in d.parts) { d.parts[n].body.resetForces(false); d.parts[n].body.resetTorques(false); }
+      acc -= world.timestep;
+    }
+    for (const p of fx) { p.t += dt; if (p.kind === 'ember') { p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= 9 * dt; } if (p.kind === 'smoke') { p.x += p.vx * dt; p.y += p.vy * dt; } if (p.kind === 'num') p.y += p.vy * dt; }
+    for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t > fx[i].life) fx.splice(i, 1);
+    for (const d of dummies) { const t = d.parts.pelvis.body.translation(); if (t.y < -3 || !isFinite(t.x)) respawn(d); }
+  }
+  shake *= 0.86;
+  camX = lerp(camX, player.x + player.f * 2.6, clamp(dt * 3, 0, 1));
+  draw();
+  requestAnimationFrame(frame);
+}
+function respawn(d) { for (const n in d.parts) world.removeRigidBody(d.parts[n].body); dummies.splice(dummies.indexOf(d), 1); makeDummy(d.homeX, d.f, d.idx); }
+
+// ---------------- drawing ----------------
+const SX = x => (x - camX) * S + W / 2, SY = y => H * 0.62 - y * S;   // ground high up, so the action sits above the thumb circles
+function line(a, b, w, col) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(SX(a.x), SY(a.y)); ctx.lineTo(SX(b.x), SY(b.y)); ctx.stroke(); }
+function glowDot(x, y, r, col, blur = 22) { ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = blur; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.arc(x, y, r * 0.45, 0, 7); ctx.fill(); ctx.restore(); }
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const sk = shake > 0.3 ? [(Math.random() - .5) * shake, (Math.random() - .5) * shake] : [0, 0];
+  ctx.translate(sk[0], sk[1]);
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#191233'); g.addColorStop(0.62, '#2a1f48'); g.addColorStop(0.62, '#33283a'); g.addColorStop(1, '#1f1826');
+  ctx.fillStyle = g; ctx.fillRect(-30, -30, W + 60, H + 60);
+  ctx.strokeStyle = 'rgba(246,238,223,.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, SY(0)); ctx.lineTo(W, SY(0)); ctx.stroke();
+  ctx.fillStyle = 'rgba(246,238,223,.28)'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
+  for (let m = Math.floor(camX - W / S / 2); m <= camX + W / S / 2 + 1; m++) { ctx.fillRect(SX(m) - 1, SY(0), 2, m % 5 ? 6 : 12); if (m % 5 === 0) ctx.fillText(m + ' m', SX(m), SY(0) + 26); }
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // kinematic spell bodies (wall, spikes)
+  for (const K of kins) {
+    if (K.kind === 'wall') { const x0 = SX(K.x - 0.09), y0 = SY(K.y + 1.9), y1 = SY(Math.max(0, K.y)); ctx.save(); ctx.shadowColor = '#b48cff'; ctx.shadowBlur = 20; ctx.fillStyle = 'rgba(160,120,255,.55)'; ctx.fillRect(x0, y0, 0.18 * S, Math.max(0, y1 - y0)); ctx.strokeStyle = '#d8c4ff'; ctx.lineWidth = 2; ctx.strokeRect(x0, y0, 0.18 * S, Math.max(0, y1 - y0)); ctx.restore(); }
+    else { ctx.fillStyle = 'rgba(200,240,255,.92)'; ctx.strokeStyle = '#7ad7ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(SX(K.x - 0.1), SY(Math.max(0, K.y))); ctx.lineTo(SX(K.x + 0.1), SY(Math.max(0, K.y))); ctx.lineTo(SX(K.x), SY(Math.max(0, K.y + K.h))); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  }
+  ctx.fillStyle = '#1f1826'; ctx.fillRect(0, SY(0) + 1, W, H);   // the ground hides what is still under it
+  ctx.strokeStyle = 'rgba(246,238,223,.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, SY(0)); ctx.lineTo(W, SY(0)); ctx.stroke();
+  for (const d of dummies) drawDummy(d);
+  drawPlayer();
+  // spells in flight
+  for (const s of shots) {
+    if (s.trail.length > 1) { ctx.strokeStyle = s.col; ctx.globalAlpha = 0.35; ctx.lineWidth = s.r * S * 1.2; ctx.beginPath(); s.trail.forEach((q, i) => i ? ctx.lineTo(SX(q.x), SY(q.y)) : ctx.moveTo(SX(q.x), SY(q.y))); ctx.stroke(); ctx.globalAlpha = 1; }
+    glowDot(SX(s.x), SY(s.y), s.r * S * (s.k === 'fire' ? 1.1 : 1), s.col);
+  }
+  for (const w of waves) {
+    const a = 1 - clamp((w.t * w.v) / w.max, 0, 1), x = SX(w.x), b = w.dir * 0.32 * S;
+    ctx.save(); ctx.shadowColor = '#c9a8ff'; ctx.shadowBlur = 18; ctx.strokeStyle = `rgba(214,184,255,${0.85 * a})`; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(x - b * 0.3, SY(2.2)); ctx.quadraticCurveTo(x + b, SY(1.1), x - b * 0.3, SY(0)); ctx.stroke();
+    ctx.lineWidth = 4; ctx.strokeStyle = `rgba(255,255,255,${0.5 * a})`; ctx.beginPath(); ctx.moveTo(x - b * 0.8, SY(1.9)); ctx.quadraticCurveTo(x + b * 0.4, SY(1.1), x - b * 0.8, SY(0.2)); ctx.stroke(); ctx.restore();
+  }
+  for (const b of bolts) {   // lightning: jagged line from the sky
+    const a = b.t < 0.08 ? 1 : b.t < 0.14 ? 0.3 : b.t < 0.2 ? 1 : 1 - (b.t - 0.2) / 0.25, x0 = SX(b.x), y1 = SY(b.y);
+    let rs = b.seed; const rnd = () => ((rs = (rs * 9301 + 49297) % 233280) / 233280);
+    ctx.save(); ctx.shadowColor = '#fff27a'; ctx.shadowBlur = 25; ctx.strokeStyle = `rgba(255,248,170,${a})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x0 + (rnd() - 0.5) * 60, -10);
+    for (let i = 1; i <= 8; i++) { const y = lerp(-10, y1, i / 8); ctx.lineTo(i === 8 ? x0 : x0 + (rnd() - 0.5) * 50, y); } ctx.stroke(); ctx.restore();
+  }
+  for (const b of balls) { ctx.fillStyle = b.col; ctx.globalAlpha = b.live ? 1 : 0.5; ctx.beginPath(); ctx.arc(SX(b.x), SY(b.y), b.r * S, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  for (const p of fx) {
+    const k = 1 - p.t / p.life;
+    if (p.kind === 'ember') { ctx.strokeStyle = p.col; ctx.globalAlpha = k; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(SX(p.x), SY(p.y)); ctx.lineTo(SX(p.x - p.vx * 0.03), SY(p.y - p.vy * 0.03)); ctx.stroke(); ctx.globalAlpha = 1; }
+    else if (p.kind === 'smoke') { ctx.fillStyle = `rgba(170,165,185,${0.45 * k})`; ctx.beginPath(); ctx.arc(SX(p.x), SY(p.y), (0.05 + (1 - k) * 0.12) * S, 0, 7); ctx.fill(); }
+    else if (p.kind === 'ring') { ctx.strokeStyle = `rgba(${p.col},${k})`; ctx.lineWidth = 6 * k; ctx.beginPath(); ctx.arc(SX(p.x), SY(p.y), (p.r + (1 - k) * p.R) * S, 0, 7); ctx.stroke(); }
+    else if (p.kind === 'num') { ctx.globalAlpha = k; ctx.fillStyle = p.col || '#ffd27a'; ctx.font = '800 20px system-ui'; ctx.textAlign = 'center'; ctx.fillText(p.n, SX(p.x), SY(p.y)); ctx.globalAlpha = 1; }
+  }
+  if (flashT > 0) { ctx.fillStyle = `rgba(255,255,230,${flashT * 2})`; ctx.fillRect(-30, -30, W + 60, H + 60); }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawPads();
+  if (slow) { ctx.fillStyle = 'rgba(122,215,255,.8)'; ctx.font = '800 14px system-ui'; ctx.textAlign = 'center'; ctx.fillText('SLOW-MO', W / 2, 74); }
+}
+function drawPads() {
+  const Z = padRects(), M = Z.mv, P = Z.sp, PI = Math.PI;
+  const txt = (t, x, y, font, col) => { ctx.font = font; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, y); ctx.textBaseline = 'alphabetic'; };
+  // move circle (as in the Fighter Lab)
+  ctx.fillStyle = 'rgba(110,190,255,.13)'; ctx.beginPath(); ctx.arc(M.cx, M.cy, M.R, 0, 2 * PI); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,200,255,.55)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(M.cx, M.cy, M.R + 4, 0, 2 * PI); ctx.stroke();
+  ctx.strokeStyle = 'rgba(246,238,223,.14)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(M.cx - M.R, M.cy); ctx.lineTo(M.cx + M.R, M.cy); ctx.moveTo(M.cx, M.cy - M.R); ctx.lineTo(M.cx, M.cy + M.R); ctx.stroke();
+  txt('MOVE', M.cx, M.cy - M.R * 0.62, '800 15px system-ui', 'rgba(140,200,255,.75)');
+  txt('◀  ▶', M.cx, M.cy, '700 ' + (M.R * 0.22 | 0) + 'px system-ui', 'rgba(140,200,255,.35)');
+  txt('WALK · JUMP · CROUCH', M.cx, M.cy + M.R * 0.6, '700 10px system-ui', 'rgba(246,238,223,.4)');
+  // spell circle
+  const ld = player.loaded, pulse = 0.6 + 0.4 * Math.sin(performance.now() / 160);
+  ctx.fillStyle = ld ? 'rgba(255,210,122,.10)' : 'rgba(180,140,255,.12)'; ctx.beginPath(); ctx.arc(P.cx, P.cy, P.R, 0, 2 * PI); ctx.fill();
+  ctx.save(); if (ld) { ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 20 * pulse; }
+  ctx.strokeStyle = ld ? `rgba(255,210,122,${0.6 + 0.4 * pulse})` : 'rgba(190,150,255,.65)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(P.cx, P.cy, P.R + 4, 0, 2 * PI); ctx.stroke(); ctx.restore();
+  ctx.strokeStyle = 'rgba(190,150,255,.18)'; ctx.lineWidth = 2; ctx.setLineDash([5, 8]); ctx.beginPath(); ctx.arc(P.cx, P.cy, P.R * 0.33, 0, 2 * PI); ctx.stroke(); ctx.setLineDash([]);
+  if (ld) { txt('➜', P.cx, P.cy, '800 ' + (P.R * 0.4 | 0) + 'px system-ui', `rgba(255,210,122,${0.35 + 0.3 * pulse})`); txt('FLICK TO THROW', P.cx, P.cy + P.R * 0.62, '800 12px system-ui', 'rgba(255,210,122,.85)'); txt(SPELLS[ld].name.toUpperCase(), P.cx, P.cy - P.R * 0.62, '800 14px system-ui', SPELLS[ld].col); }
+  else { txt('SPELLS', P.cx, P.cy - P.R * 0.7, '800 14px system-ui', 'rgba(200,170,255,.8)'); txt('DRAW A PATTERN', P.cx, P.cy + P.R * 0.7, '700 10px system-ui', 'rgba(246,238,223,.4)'); }
+  // the stroke being drawn, and the last one read (green = recognised, red = fizzle), fading out
+  let live = null; for (const T of touches.values()) if (T.zone === 'spell') live = T;
+  const stroke = (pts, col, w, a) => { if (pts.length < 2) return; ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.restore(); };
+  if (live && live.mode === 'draw') stroke(live.pts, live.broken ? '#ff6b5a' : '#c9a8ff', 7, 1);
+  else if (live && live.mode === 'throw') { ctx.strokeStyle = 'rgba(255,210,122,.8)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(live.x0, live.y0); ctx.lineTo(live.x, live.y); ctx.stroke(); }
+  if (lastRead) {
+    const age = (performance.now() - lastRead.t) / 1000;
+    if (!(live && live.mode === 'draw')) stroke(lastRead.pts, lastRead.spell ? '#5cff8a' : '#ff6b5a', 7, clamp(1.2 - age, 0, 1));
+    const a = player.loaded || age < 2.5 ? 1 : clamp(3.5 - age, 0, 1);
+    if (a > 0) {
+      const y0 = P.cy - P.R - 58;
+      ctx.globalAlpha = a * 0.75; ctx.fillStyle = '#141022'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(P.cx - 160, y0 - 20, 320, 70, 12); else ctx.rect(P.cx - 160, y0 - 20, 320, 70); ctx.fill();
+      ctx.globalAlpha = a;
+      if (lastRead.spell) { txt('✓ ' + SPELLS[lastRead.spell].name.toUpperCase(), P.cx, y0, '900 24px system-ui', '#5cff8a'); txt(lastRead.why, P.cx, y0 + 24, '700 12px system-ui', 'rgba(246,238,223,.75)'); }
+      else { txt(lastRead.dropped ? '✗ ' + lastRead.why.toUpperCase() : '✗ FIZZLE', P.cx, y0, '900 24px system-ui', '#ff6b5a'); if (!lastRead.dropped) txt(lastRead.why, P.cx, y0 + 24, '700 12px system-ui', 'rgba(246,238,223,.8)'); }
+      if (lastRead.info) txt(lastRead.info, P.cx, y0 + 40, '600 10px system-ui', 'rgba(246,238,223,.45)');
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+function drawDummy(d) {
+  const base = d.state === 'ko' ? '#8a5a52' : '#ff7a5c';
+  for (const n of ['thighB', 'shinB', 'armB', 'foreB', 'pelvis', 'chest', 'thighF', 'shinF', 'head', 'armF', 'foreF']) {
+    const P = d.parts[n], back = n.endsWith('B'), fl = d.flash[n] || 0;
+    const col = fl > 0.05 ? `rgb(255,${200 + 55 * fl | 0},${170 + 85 * fl | 0})` : back ? '#b9533f' : base;
+    if (n === 'head') { const c = P.body.translation(); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(SX(c.x), SY(c.y), P.r * S, 0, 7); ctx.fill(); continue; }
+    const [a, b] = ends(P); line(a, b, P.r * 2 * S, col);
+    if (n.startsWith('shin')) { const ang = P.body.rotation(), fx_ = Math.cos(ang) * d.f * 0.13, fy = Math.sin(ang) * d.f * 0.13; line(b, { x: b.x + fx_, y: b.y + fy }, 0.06 * S, col); }
+  }
+  const c = d.parts.head.body.translation(), x = SX(c.x), y = SY(c.y + 0.32);
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x - 30, y, 60, 7); ctx.fillStyle = d.hp > 50 ? '#5cff8a' : d.hp > 20 ? '#ffd27a' : '#ff6b5a'; ctx.fillRect(x - 30, y, 60 * clamp(d.hp / 100, 0, 1), 7);
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x - 30, y + 9, 60, 3); ctx.fillStyle = '#7ad7ff'; ctx.fillRect(x - 30, y + 9, 60 * d.b, 3);
+  if (d.stun > 0) { ctx.fillStyle = '#ffe066'; ctx.font = '700 15px system-ui'; ctx.textAlign = 'center'; for (let i = 0; i < 3; i++) { const a = now * 5 + i * 2.09; ctx.fillText('★', SX(c.x) + Math.cos(a) * 18, SY(c.y + 0.2) + Math.sin(a) * 6); } }
+  if (d.state !== 'stand') { ctx.fillStyle = '#f6eedf'; ctx.font = '800 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(d.state === 'ko' ? 'K.O.' : d.state === 'down' ? 'DOWN' : 'GETTING UP', x, y - 5); }
+}
+function drawPlayer() {
+  const r = rig; if (!r) return;
+  // the hand's glowing writing in the air (fades after you lift)
+  if (airTrail.length > 1) { let live = false; for (const T of touches.values()) if (T.zone === 'spell' && T.mode === 'draw') live = true;
+    if (!live) airTrail.splice(0, Math.max(1, airTrail.length / 12 | 0));
+    ctx.save(); ctx.shadowColor = '#b48cff'; ctx.shadowBlur = 14; ctx.strokeStyle = 'rgba(214,184,255,.85)'; ctx.lineWidth = 4; ctx.beginPath(); airTrail.forEach((q, i) => i ? ctx.lineTo(SX(q.x), SY(q.y)) : ctx.moveTo(SX(q.x), SY(q.y))); ctx.stroke(); ctx.restore(); }
+  if (player.hide > 0) return;
+  const f = player.f, ink = player.hurtT > 0 ? '#ff8a7a' : '#f6eedf', back = '#bdb4a3', T = 0.09 * S;
+  line(r.hip, r.knB, T, back); line(r.knB, r.anB, T * 0.8, back); line(r.anB, { x: r.anB.x + f * 0.13, y: r.anB.y }, T * 0.6, back);
+  // staff (behind the body) + staff arm
+  line(r.staffBot, r.staffTop, 0.045 * S, '#c9a46a');
+  const lc = player.cast && !player.cast.released ? SPELLS[player.cast.k].col : player.loaded ? SPELLS[player.loaded].col : '#b48cff';
+  glowDot(SX(r.staffTop.x), SY(r.staffTop.y), 0.05 * S, lc, 14);
+  line(r.sh2, r.el2, T * 0.75, back); line(r.el2, r.hand2, T * 0.7, back);
+  // robe: a short flared skirt from the hips
+  const fl = { x: -f * 0.03, y: 0 };
+  ctx.fillStyle = '#4a3a86'; ctx.beginPath(); ctx.moveTo(SX(r.hip.x - 0.1), SY(r.hip.y + 0.12)); ctx.lineTo(SX(r.hip.x + 0.1), SY(r.hip.y + 0.12)); ctx.lineTo(SX(r.hip.x + 0.2 + fl.x), SY(r.hip.y - 0.32)); ctx.lineTo(SX(r.hip.x - 0.2 + fl.x), SY(r.hip.y - 0.32)); ctx.closePath(); ctx.fill();
+  line(r.hip, r.neck, 0.2 * S, ink);
+  line(r.hip, r.knF, T, ink); line(r.knF, r.anF, T * 0.8, ink); line(r.anF, { x: r.anF.x + f * 0.13, y: r.anF.y }, T * 0.6, ink);
+  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(SX(r.head.x), SY(r.head.y), 0.12 * S, 0, 7); ctx.fill();
+  ctx.fillStyle = '#141022'; ctx.beginPath(); ctx.arc(SX(r.head.x + f * 0.05), SY(r.head.y + 0.02), 0.022 * S, 0, 7); ctx.fill();
+  // wizard hat: brim across the head, tip leaning back
+  const u = r.up, nx = -u.y, ny = u.x, hb = { x: r.head.x + u.x * 0.07, y: r.head.y + u.y * 0.07 }, tip = { x: r.head.x + u.x * 0.42 - f * 0.12, y: r.head.y + u.y * 0.42 };
+  ctx.fillStyle = '#5b45a8'; ctx.beginPath(); ctx.moveTo(SX(hb.x + nx * 0.2), SY(hb.y + ny * 0.2)); ctx.lineTo(SX(hb.x - nx * 0.2), SY(hb.y - ny * 0.2)); ctx.lineTo(SX(tip.x), SY(tip.y)); ctx.closePath(); ctx.fill();
+  line({ x: hb.x + nx * 0.2, y: hb.y + ny * 0.2 }, { x: hb.x - nx * 0.2, y: hb.y - ny * 0.2 }, 0.035 * S, '#7a62c8');
+  // casting arm + the loaded spell in the hand
+  line(r.sh, r.el, T * 0.8, ink); line(r.el, r.hand, T * 0.75, ink);
+  const k = player.cast && !player.cast.released ? player.cast.k : player.loaded;
+  if (k) { const pul = 1 + 0.15 * Math.sin(performance.now() / 120); glowDot(SX(r.hand.x), SY(r.hand.y), (0.07 + 0.025 * SPELLS[k].power) * S * pul, SPELLS[k].col, 26); }
+  else if (player.trace) glowDot(SX(r.hand.x), SY(r.hand.y), 0.035 * S, '#d6b8ff', 12);
+}
+
+// ---------------- UI ----------------
+let nDummies = 3;
+$('book').innerHTML = SPELL_KEYS.map(k => `<div class="sp" data-k="${k}">${iconSvg(k)}<div class="nm">${SPELLS[k].n}. ${SPELLS[k].name}</div><div class="pw">${'●'.repeat(SPELLS[k].power)}</div></div>`).join('');
+document.querySelectorAll('#book .sp').forEach(el => el.onclick = () => { loadSpell(el.dataset.k); lastRead = { spell: el.dataset.k, why: 'loaded from the spell list (no drawing)', info: '', pts: [], t: performance.now() }; });
+function markBook() { document.querySelectorAll('#book .sp').forEach(el => el.classList.toggle('on', el.dataset.k === player.loaded)); }
+$('helpTab').innerHTML = SPELL_KEYS.map(k => `<tr><td>${iconSvg(k, 11)}</td><td><b>${SPELLS[k].shape}</b></td><td style="color:${SPELLS[k].col};font-weight:800">${SPELLS[k].name}</td><td style="color:var(--gold)">${'●'.repeat(SPELLS[k].power)}</td></tr>`).join('');
+document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { nDummies = +b.dataset.n; document.querySelectorAll('[data-n]').forEach(x => x.classList.toggle('on', x === b)); resetDummies(nDummies); });
+$('bBook').onclick = () => { $('book').classList.toggle('hide'); $('bBook').classList.toggle('on'); };
+$('bSlow').onclick = () => { slow = !slow; $('bSlow').classList.toggle('on', slow); };
+$('bBalls').onclick = () => { incoming = !incoming; $('bBalls').classList.toggle('on', incoming); balls = []; ballT = 0.6; ballStats = { blocked: 0, hit: 0 }; if (!incoming) $('readout').textContent = 'Incoming off'; };
+$('bTune').onclick = () => { $('tune').classList.toggle('show'); $('bTune').classList.toggle('on'); };
+$('bReset').onclick = () => { player.x = 0; player.y = 0; player.vx = 0; player.cast = null; player.hide = 0; player.f = 1; resetDummies(nDummies); };
+$('bHelp').onclick = () => { $('help').classList.remove('start'); $('help').style.display = 'flex'; };
+$('bGo').onclick = () => { $('help').style.display = 'none'; audioOn(); };
+$('sMus').addEventListener('change', () => { for (const d of dummies) if (d.state === 'stand') setMuscles(d, d.mus); });
+
+newWorld(); resetDummies(3);
+requestAnimationFrame(frame);
+
+// test hooks (tools/ml_test.py)
+window.__ml = { R, get world() { return world; }, get dummies() { return dummies; }, player, classify, loadSpell, throwSpell, padRects, ends, TUNE, resetDummies, SPELLS,
+  get lastRead() { return lastRead; }, get lastHit() { return lastHit; }, get shots() { return shots; }, get kins() { return kins; }, get rig() { return rig; }, setIncoming: v => { incoming = v; }, get stats() { return ballStats; } };
+</script>
+</body></html>
