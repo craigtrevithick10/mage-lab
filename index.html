@@ -67,12 +67,12 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
   <label>Dummy balance (how hard to knock over) <span id="vBal"></span></label><input id="sBal" type="range" min="0.2" max="2.5" step="0.05" value="1">
   <label>How fussy the shape reading is <span id="vFus"></span></label><input id="sFus" type="range" min="0.5" max="1.5" step="0.05" value="1">
 </div>
-<div id="readout">Left circle = move · right circle = draw a spell pattern, then flick to throw it</div>
+<div id="readout">Left circle = move · right circle = draw a spell pattern, then pull back anywhere to aim and let go to throw</div>
 <div id="help" class="start"><div class="card">
   <h2>🧙 MAGE LAB</h2>
-  <p>Every spell has its own finger pattern. The harder the pattern, the stronger the spell. <b>Draw the pattern</b> in the right circle → the spell <b>loads</b> (glows in the mage's hand) → <b>flick</b> in the right circle to <b>throw</b> it. The dummies are real physics bodies, so every hit plays out differently.</p>
+  <p>Every spell has its own finger pattern. The harder the pattern, the stronger the spell. <b>Draw the pattern</b> in the right circle → the spell <b>loads</b> (glows in the mage's hand) → <b>pull back</b> anywhere on the screen to aim, like the archer, and <b>let go</b> to throw it. The dummies are real physics bodies, so every hit plays out differently.</p>
   <table id="helpTab"></table>
-  <p><b>Left circle:</b> slide to walk, flick up to jump, slide down to crouch. <b>Throwing:</b> the flick's direction aims (flat = straight at them, up = higher). A tap throws straight at the nearest dummy. Hold still on the spell circle = drop the loaded spell.</p>
+  <p><b>Left circle:</b> slide to walk, flick up to jump, slide down to crouch. <b>Throwing (like the archer):</b> pull back the opposite way to where you want it to go — pull further for more power. The dotted path shows where it will go. A tap throws straight at the nearest dummy. Touch and hold still = drop the loaded spell.</p>
   <p>Above the spell circle the game shows what it read from your drawing (and why, if it didn't work). Keyboard: 1–7 load a spell, F throw, A/D walk, W jump.</p>
   <p><b>📕 Spell books:</b> rare books LINK two spells into one stronger spell. Its pattern is the two shapes drawn one after the other <b>without lifting</b>. Learn it (trace the glow 3 times, then once from memory), then prepare charges before a fight (up to 3). Draw the joined pattern in the spell circle to load it; each throw uses a charge.</p>
   <button id="bGo">START</button>
@@ -94,7 +94,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 // ======================================================================================
 // MAGE LAB (Craig, 2026-12-04). Side-on test area for the MAGE class of the explore + fight game idea.
 // Craig's rule: every spell has its own finger pattern; the harder the pattern, the stronger the spell.
-// Drawing the pattern LOADS the spell (it glows in the hand), then a flick THROWS it.
+// Drawing the pattern LOADS the spell (it glows in the hand), then you PULL BACK like the archer (dotted path) and let go to THROW it.
 // Start set (picked from mage-lab/spell-ideas.html): bolt, push wave, shield wall, fireball, blink, ice spikes, lightning.
 // The dummies are copied from fighter-lab/index.html (Rapier 2D ragdolls, joint motors as muscles, balance assist).
 // Spells act on them with real physics: one impulse at the contact point, a velocity change per body part for blasts and
@@ -462,47 +462,69 @@ function faceNearest() { const d = nearestDummy(0); if (d) player.f = d.parts.pe
 // load and throw
 let lastRead = null;   // what the game read from the last drawing (shown above the spell circle)
 function loadSpell(k) { if (!SPELLS[k]) return; if (SPELLS[k].linked && !(books[k].charges > 0)) return; player.loaded = k; sfx('load', SPELLS[k].power); markBook(); }
-function throwSpell(dx, dy, len, tap) {   // dx, dy = the flick on screen (px); tap = no flick
+// THROWING = like the archer in Stick Duel: once a spell is loaded, touch anywhere (not the move circle) and PULL BACK.
+// The pull's direction aims (pull down-left = throw up-right), its length is the power, a dotted path shows where it goes,
+// and letting go throws it. A tap throws straight at the nearest dummy. aim = { f, ang, pow, tap }.
+const HOLD_U = A => Math.max(...A.keys.map(k => k[0]).filter(u => u < A.rel));   // the coiled "hold" moment of a throw
+function aimFromPull(dx, dy, len) {   // screen pull (px) -> aim
+  const f = Math.abs(dx) > 8 ? (dx < 0 ? 1 : -1) : player.f;
+  return { f, ang: clamp(Math.atan2(dy, Math.max(Math.abs(dx), 1)), -1.2, 1.35), pow: clamp((len - 12) / (Math.min(W, H) * 0.32), 0, 1), tap: false };
+}
+function throwSpell(aim = { tap: true }, coiled = false) {   // coiled = the mage already holds the coil (you were pulling back)
   const k = player.loaded; if (!k || player.cast) return false;
-  if (!tap && Math.abs(dx) > 12) player.f = Math.sign(dx); else faceNearest();
-  const ang = tap ? 0 : clamp(Math.atan2(-dy, Math.max(Math.abs(dx), 1)), -1.2, 1.35);
-  player.cast = { k, A: THROWS[SPELLS[k].throw], t: 0, T: THROWS[SPELLS[k].throw].time, aim: { f: player.f, ang, len, tap }, released: false, x0: player.x, stepDone: 0 };
+  if (aim.tap) { faceNearest(); aim = { f: player.f, ang: 0, pow: 0.5, tap: true }; } else player.f = aim.f;
+  const A = THROWS[SPELLS[k].throw], u0 = coiled ? HOLD_U(A) : 0;
+  player.cast = { k, A, t: u0 * A.time, T: A.time, aim, released: false, x0: player.x, stepDone: coiled ? poseAt(A, u0).step : 0 };
   player.loaded = null; sfx('whoosh', 0.8);
   if (SPELLS[k].linked) { books[k].charges = Math.max(0, books[k].charges - 1); saveBooks(); renderBooks(); }   // each cast uses a charge
   markBook();
   return true;
 }
-
+function nearestTo(x, r) { let best = null, bd = r; for (const d of dummies) { const dx = Math.abs(d.parts.pelvis.body.translation().x - x); if (dx < bd) { bd = dx; best = d; } } return best; }
+const SHOT_K = { bolt: 1, chain: 1, fire: 1, storm: 1 }, WAVE_K = { wave: 1, firewave: 1, thunder: 1 }, WALL_K = { wall: 1, icewall: 1, wallcharge: 1 };
+const LOB_T = { wall: 0.22, icewall: 0.22, wallcharge: 0.22, blink: 0.16, blinkstrike: 0.16, ice: 0.32, steam: 0.38 };
+// where a spell will go for this aim (used for the dotted preview AND the real throw, so they match)
+function aimPlan(k, a, h) {
+  const f = a.f;
+  if (SHOT_K[k]) {
+    const lob = k === 'fire' || k === 'storm', g = lob ? 6 : 0;
+    let v = lob ? 5 + 8 * a.pow : 9 + 11 * a.pow, ang = a.ang;
+    if (a.tap) {   // tap: straight at the nearest dummy's chest
+      v = lob ? 10 : 17; const d = nearestDummy(f, 11);
+      if (d) { const c = d.parts.chest.body.translation(), dx = Math.abs(c.x - h.x), tt = dx / v; ang = Math.atan2(c.y - h.y + 0.5 * g * tt * tt, dx); }
+    }
+    return { kind: 'shot', v, g, ang, f };
+  }
+  if (WAVE_K[k]) return { kind: 'wave', max: a.tap ? (k === 'wave' ? 7.5 : 8.5) : 2.5 + 6.5 * a.pow, f };
+  let tx, target = null;
+  if (WALL_K[k]) tx = player.x + f * (a.tap ? 1.4 : 0.8 + 3.4 * a.pow);
+  else if (k === 'blink') tx = player.x + f * (a.tap ? 3 : 1.2 + 4 * a.pow);
+  else {   // ice, steam, lightning, blink strike: the spot you aim at (helped onto a dummy standing right by it)
+    const spot = player.x + f * (1 + 8 * a.pow);
+    target = a.tap ? nearestDummy(f, 9) : nearestTo(spot, k === 'blinkstrike' ? 1.5 : 0.8);
+    tx = target ? target.parts.pelvis.body.translation().x : a.tap ? player.x + f * 3.5 : spot;
+    if (k === 'blinkstrike' && target) tx += Math.sign(tx - player.x || f) * 0.9;   // land BEHIND them
+  }
+  tx = clamp(tx, -16.5, 38.5);
+  if (k === 'lightning') return { kind: 'sky', tx, target, f };
+  return { kind: 'lob', tx, target, T: LOB_T[k] + 0.03 * Math.abs(tx - h.x), f };
+}
 // ---------------- spells in flight / on the ground ----------------
 let shots = [], waves = [], bolts = [], flashT = 0, clouds = [], arcs = [], timers = [];
 function later(t, fn) { timers.push({ t, fn }); }   // run fn after t seconds of game time
 function release(c) {
-  const k = c.k, a = c.aim, f = a.f, h = rig.hand, sp = SPELLS[k];
+  const k = c.k, h = rig.hand, sp = SPELLS[k], P = aimPlan(k, c.aim, h), f = P.f;
   lastHit = null;
-  if (k === 'bolt' || k === 'fire' || k === 'chain' || k === 'storm') {
-    const lob = k === 'fire' || k === 'storm', v = lob ? 10.5 : 17, g = lob ? 3 : 0;
-    let ang = a.ang;
-    // aiming help: if a dummy is close to the flick's angle, aim at its chest
-    let best = null, bd = 0.34;
-    for (const d of dummies) { const c2 = d.parts.chest.body.translation(), dx = c2.x - h.x; if (Math.sign(dx) !== f || Math.abs(dx) > 11) continue;
-      const tt = Math.abs(dx) / v, phi = Math.atan2(c2.y - h.y + 0.5 * g * tt * tt, Math.abs(dx)); if (Math.abs(phi - ang) < bd) { bd = Math.abs(phi - ang); best = phi; } }
-    if (best !== null) ang = best;
-    shots.push({ k, x: h.x, y: h.y, vx: f * Math.cos(ang) * v, vy: Math.sin(ang) * v, g, r: { bolt: 0.07, chain: 0.08, fire: 0.15, storm: 0.17 }[k], m: { bolt: 1.6, chain: 1.6, fire: 2.2, storm: 2.4 }[k], col: sp.col, t: 0, life: 2.2, trail: [] });
-  } else if (k === 'wave' || k === 'firewave' || k === 'thunder') {
-    waves.push({ kind: k, x: h.x, dir: f, t: 0, hit: new Set(), hitD: new Set(), max: k === 'wave' ? 7.5 : 8.5, v: 8 });
-  } else if (['wall', 'ice', 'blink', 'icewall', 'wallcharge', 'blinkstrike', 'steam'].includes(k)) {
-    let tx, target = null;
-    if (k === 'wall' || k === 'icewall' || k === 'wallcharge') tx = player.x + f * 1.4;
-    else if (k === 'blink') tx = player.x + f * (a.tap ? 3 : clamp(a.len / padRects().sp.R * 3.4, 1.5, 5));
-    else if (k === 'blinkstrike') { target = nearestDummy(f, 9); tx = target ? target.parts.pelvis.body.translation().x + f * 0.9 : player.x + f * 3; }   // land BEHIND them
-    else { const d = nearestDummy(f, 9); tx = d ? d.parts.pelvis.body.translation().x : player.x + f * 3.5; }
-    tx = clamp(tx, -16.5, 38.5);
-    const T = { wall: 0.22, icewall: 0.22, wallcharge: 0.22, blink: 0.16, blinkstrike: 0.16, ice: 0.36, steam: 0.42 }[k], g = 16;
-    shots.push({ k, x: h.x, y: h.y, vx: (tx - h.x) / T, vy: (0.05 - h.y + 0.5 * g * T * T) / T, g, r: k === 'steam' ? 0.16 : 0.1, col: sp.col, t: 0, life: T, tx, trail: [], ground: true, target, f });
+  if (P.kind === 'shot') {
+    shots.push({ k, x: h.x, y: h.y, vx: f * Math.cos(P.ang) * P.v, vy: Math.sin(P.ang) * P.v, g: P.g, r: { bolt: 0.07, chain: 0.08, fire: 0.15, storm: 0.17 }[k], m: { bolt: 1.6, chain: 1.6, fire: 2.2, storm: 2.4 }[k] * (0.75 + 0.25 * (c.aim.tap ? 1 : 0.4 + 0.6 * c.aim.pow)), col: sp.col, t: 0, life: 2.4, trail: [] });
+  } else if (P.kind === 'wave') {
+    waves.push({ kind: k, x: h.x, dir: f, t: 0, hit: new Set(), hitD: new Set(), max: P.max, v: 8 });
+  } else if (P.kind === 'lob') {
+    const T = P.T, g = 16;
+    shots.push({ k, x: h.x, y: h.y, vx: (P.tx - h.x) / T, vy: (0.05 - h.y + 0.5 * g * T * T) / T, g, r: k === 'steam' ? 0.16 : 0.1, col: sp.col, t: 0, life: T, tx: P.tx, trail: [], ground: true, target: k === 'blinkstrike' ? P.target : null, f: Math.sign(P.tx - player.x) || f });
     if (k === 'blink' || k === 'blinkstrike') player.hide = T + 0.08;
-  } else if (k === 'lightning') {
-    const d = nearestDummy(f, 9), tx = d ? d.parts.pelvis.body.translation().x : player.x + f * 3.5;
-    shots.push({ k, x: h.x, y: h.y, vx: 0, vy: 14, g: 0, r: 0.1, col: sp.col, t: 0, life: 0.2, tx, trail: [], sky: true });
+  } else if (P.kind === 'sky') {
+    shots.push({ k, x: h.x, y: h.y, vx: 0, vy: 14, g: 0, r: 0.1, col: sp.col, t: 0, life: 0.2, tx: P.tx, trail: [], sky: true });
   }
   sfx(k === 'fire' || k === 'storm' || k === 'firewave' ? 'fire' : k === 'thunder' ? 'zap' : 'whoosh', 1.1);
 }
@@ -770,11 +792,13 @@ let airTrail = [];   // the glowing line the mage's hand draws in the air while 
 cv.addEventListener('pointerdown', e => {
   audioOn();
   const Z = padRects(), inC = P => Math.hypot(e.clientX - P.cx, e.clientY - P.cy) < P.R * 1.08;
-  const zone = inC(Z.mv) ? 'move' : inC(Z.sp) ? 'spell' : null;
+  let aiming = false; for (const T of touches.values()) if (T.zone === 'aim') aiming = true;
+  const zone = inC(Z.mv) ? 'move' : player.loaded && !player.cast && !aiming ? 'aim' : inC(Z.sp) && !player.loaded ? 'spell' : null;   // loaded: pull back ANYWHERE (like the archer)
   if (!zone) return;
   cv.setPointerCapture(e.pointerId);
   const T = { zone, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), pts: [[e.clientX, e.clientY]], hist: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
-  if (zone === 'spell') { T.mode = player.loaded ? 'throw' : 'draw'; if (T.mode === 'draw') airTrail = []; }
+  if (zone === 'spell') { T.mode = 'draw'; airTrail = []; }
+  if (zone === 'aim') T.mode = 'aim';
   touches.set(e.pointerId, T);
   if (zone === 'move') player.moveTouch = e.pointerId;
 });
@@ -782,6 +806,7 @@ cv.addEventListener('pointermove', e => {
   const T = touches.get(e.pointerId); if (!T) return;
   T.x = e.clientX; T.y = e.clientY;
   if (T.zone === 'spell') { T.pts.push([T.x, T.y]); return; }
+  if (T.zone === 'aim') return;
   const tn = performance.now(); T.hist.push({ x: T.x, y: T.y, t: tn });
   while (T.hist.length > 2 && tn - T.hist[0].t > 160) T.hist.shift();
   const h0 = T.hist[0], up = h0.y - T.y;
@@ -792,10 +817,11 @@ const endTouch = e => {
   const T = touches.get(e.pointerId); if (!T) return; touches.delete(e.pointerId);
   if (T.zone === 'move') { player.moveTouch = null; return; }
   const dx = T.x - T.x0, dy = T.y - T.y0, len = Math.hypot(dx, dy), held = performance.now() - T.t0;
-  if (T.mode === 'throw') {
+  if (T.mode === 'aim') {
     if (!player.loaded) return;
     if (len < 18 && held > 700) { const k = player.loaded; player.loaded = null; markBook(); lastRead = { spell: null, why: SPELLS[k].name + ' dropped', info: '', pts: [], t: performance.now(), dropped: true }; fizzle(); return; }
-    throwSpell(dx, dy, len, len < 18);
+    if (len < 18) throwSpell({ tap: true });                    // a tap: straight at the nearest dummy
+    else throwSpell(aimFromPull(dx, dy, len), true);           // let go of the pull: throw where the dotted path shows
     return;
   }
   // draw: read the pattern
@@ -821,7 +847,7 @@ addEventListener('keydown', e => {
   const k = e.code;
   if (k === 'KeyW' || k === 'ArrowUp' || k === 'Space') jump(((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0));
   const n = +k.replace('Digit', ''); if (n >= 1 && n <= 7) loadSpell(SPELL_KEYS[n - 1]);
-  if (k === 'KeyF' || k === 'Enter') throwSpell(0, 0, 0, true);
+  if (k === 'KeyF' || k === 'Enter') throwSpell({ tap: true });
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 function jump(slope = 0) {
@@ -865,12 +891,15 @@ function updatePlayer(dt) {
   let want = 0;
   if (keys.KeyA || keys.ArrowLeft) want -= 1; if (keys.KeyD || keys.ArrowRight) want += 1;
   if (player.moveTouch != null) { const T = touches.get(player.moveTouch); if (T) want = clamp((T.x - T.x0) / 70, -1, 1); }
-  let drawT = null; for (const T of touches.values()) if (T.zone === 'spell' && T.mode === 'draw') drawT = T;
+  let drawT = null, aimT = null; for (const T of touches.values()) { if (T.zone === 'spell' && T.mode === 'draw') drawT = T; if (T.zone === 'aim') aimT = T; }
+  player.aim = null;
+  if (aimT && player.loaded && !player.cast) { const dx = aimT.x - aimT.x0, dy = aimT.y - aimT.y0, len = Math.hypot(dx, dy); if (len >= 18) player.aim = aimFromPull(dx, dy, len); }
   let crouchWant = !!(keys.ArrowDown || keys.KeyC);
   if (player.moveTouch != null) { const T = touches.get(player.moveTouch); if (T && T.y - T.y0 > 45) crouchWant = true; }
   player.cr = lerp(player.cr, crouchWant && player.y <= 0.01 ? 1 : 0, clamp(dt * 12, 0, 1));
-  const top = Math.min(drawT ? 1.6 : player.cast ? 1.2 : 5.2, 5.2 - player.cr * 3.8);   // drawing = you can only creep
-  if (Math.abs(want) > 0.12 && !player.cast) player.f = want > 0 ? 1 : -1;
+  const top = Math.min(drawT || player.aim ? 1.6 : player.cast ? 1.2 : 5.2, 5.2 - player.cr * 3.8);   // drawing / aiming = you can only creep
+  if (player.aim) player.f = player.aim.f;
+  else if (Math.abs(want) > 0.12 && !player.cast) player.f = want > 0 ? 1 : -1;
   if (player.hide > 0) { player.hide -= dt; player.vx = 0; }
   else if (!(player.airLock && player.y > 0)) player.vx = lerp(player.vx, want * top, clamp(dt * (player.y > 0 ? 3 : 10), 0, 1));
   player.x += player.vx * dt;
@@ -882,6 +911,7 @@ function updatePlayer(dt) {
   player.hurtT = Math.max(0, player.hurtT - dt);
   // pose
   let target = player.loaded ? READY : drawT ? READY : IDLE;
+  if (player.aim) { const A = THROWS[SPELLS[player.loaded].throw]; target = poseAt(A, HOLD_U(A)); }   // pulling back = coiled and HOLDING (Craig's kick rule)
   if (player.cast) {
     const c = player.cast; c.t += dt; const u = Math.min(1, c.t / c.T);
     target = poseAt(c.A, u);
@@ -957,7 +987,7 @@ function frame(ms) {
     for (const d of dummies) { const t = d.parts.pelvis.body.translation(); if (t.y < -3 || !isFinite(t.x)) respawn(d); }
   }
   shake *= 0.86;
-  camX = lerp(camX, player.x + player.f * 2.6, clamp(dt * 3, 0, 1));
+  camX = lerp(camX, player.x + player.f * (2.6 + (player.aim ? 2.2 * player.aim.pow : 0)), clamp(dt * 3, 0, 1));
   draw();
   if (tr.open) drawTrainer();
   requestAnimationFrame(frame);
@@ -990,6 +1020,7 @@ function draw() {
   ctx.strokeStyle = 'rgba(246,238,223,.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, SY(0)); ctx.lineTo(W, SY(0)); ctx.stroke();
   for (const d of dummies) drawDummy(d);
   drawPlayer();
+  drawAim();
   // spells in flight
   for (const s of shots) {
     if (s.trail.length > 1) { ctx.strokeStyle = s.col; ctx.globalAlpha = 0.35; ctx.lineWidth = s.r * S * 1.2; ctx.beginPath(); s.trail.forEach((q, i) => i ? ctx.lineTo(SX(q.x), SY(q.y)) : ctx.moveTo(SX(q.x), SY(q.y))); ctx.stroke(); ctx.globalAlpha = 1; }
@@ -1048,13 +1079,20 @@ function drawPads() {
   ctx.save(); if (ld) { ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 20 * pulse; }
   ctx.strokeStyle = ld ? `rgba(255,210,122,${0.6 + 0.4 * pulse})` : 'rgba(190,150,255,.65)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(P.cx, P.cy, P.R + 4, 0, 2 * PI); ctx.stroke(); ctx.restore();
   ctx.strokeStyle = 'rgba(190,150,255,.18)'; ctx.lineWidth = 2; ctx.setLineDash([5, 8]); ctx.beginPath(); ctx.arc(P.cx, P.cy, P.R * 0.33, 0, 2 * PI); ctx.stroke(); ctx.setLineDash([]);
-  if (ld) { txt('➜', P.cx, P.cy, '800 ' + (P.R * 0.4 | 0) + 'px system-ui', `rgba(255,210,122,${0.35 + 0.3 * pulse})`); txt('FLICK TO THROW', P.cx, P.cy + P.R * 0.62, '800 12px system-ui', 'rgba(255,210,122,.85)'); txt(SPELLS[ld].name.toUpperCase(), P.cx, P.cy - P.R * 0.62, '800 14px system-ui', SPELLS[ld].col); }
+  if (ld) { txt('⤺', P.cx, P.cy, '800 ' + (P.R * 0.4 | 0) + 'px system-ui', `rgba(255,210,122,${0.35 + 0.3 * pulse})`); txt('PULL BACK TO AIM', P.cx, P.cy + P.R * 0.62, '800 12px system-ui', 'rgba(255,210,122,.85)'); txt(SPELLS[ld].name.toUpperCase(), P.cx, P.cy - P.R * 0.62, '800 14px system-ui', SPELLS[ld].col); }
   else { txt('SPELLS', P.cx, P.cy - P.R * 0.7, '800 14px system-ui', 'rgba(200,170,255,.8)'); txt('DRAW A PATTERN', P.cx, P.cy + P.R * 0.7, '700 10px system-ui', 'rgba(246,238,223,.4)'); }
   // the stroke being drawn, and the last one read (green = recognised, red = fizzle), fading out
-  let live = null; for (const T of touches.values()) if (T.zone === 'spell') live = T;
+  let live = null, aimT = null; for (const T of touches.values()) { if (T.zone === 'spell') live = T; if (T.zone === 'aim') aimT = T; }
+  if (aimT && player.aim) {   // the pull, like a bow string: where you touched, your finger, and the power
+    const pw = player.aim.pow;
+    ctx.save(); ctx.strokeStyle = 'rgba(255,210,122,.85)'; ctx.lineWidth = 5; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.moveTo(aimT.x0, aimT.y0); ctx.lineTo(aimT.x, aimT.y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,210,122,.9)'; ctx.beginPath(); ctx.arc(aimT.x0, aimT.y0, 9, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(aimT.x, aimT.y, 26, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * pw); ctx.stroke();
+    txt(Math.round(pw * 100) + '%', aimT.x, aimT.y - 40, '900 16px system-ui', '#ffd27a'); ctx.restore();
+  }
   const stroke = (pts, col, w, a) => { if (pts.length < 2) return; ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.restore(); };
   if (live && live.mode === 'draw') stroke(live.pts, live.broken ? '#ff6b5a' : '#c9a8ff', 7, 1);
-  else if (live && live.mode === 'throw') { ctx.strokeStyle = 'rgba(255,210,122,.8)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(live.x0, live.y0); ctx.lineTo(live.x, live.y); ctx.stroke(); }
+
   if (lastRead) {
     const age = (performance.now() - lastRead.t) / 1000;
     if (!(live && live.mode === 'draw')) stroke(lastRead.pts, lastRead.spell ? '#5cff8a' : '#ff6b5a', 7, clamp(1.2 - age, 0, 1));
@@ -1085,6 +1123,41 @@ function drawDummy(d) {
   if (d.stun > 0) { ctx.fillStyle = '#ffe066'; ctx.font = '700 15px system-ui'; ctx.textAlign = 'center'; for (let i = 0; i < 3; i++) { const a = now * 5 + i * 2.09; ctx.fillText('★', SX(c.x) + Math.cos(a) * 18, SY(c.y + 0.2) + Math.sin(a) * 6); } }
   if (d.steam) { ctx.fillStyle = '#e8f4ff'; ctx.font = '900 18px system-ui'; ctx.textAlign = 'center'; ctx.fillText('?', x + 38, y + 10); }
   if (d.state !== 'stand') { ctx.fillStyle = '#f6eedf'; ctx.font = '800 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(d.state === 'ko' ? 'K.O.' : d.state === 'down' ? 'DOWN' : 'GETTING UP', x, y - 5); }
+}
+function shotPath(P, h) {   // fly a shot forward in small steps: the points, and whether it reaches a dummy
+  let x = h.x, y = h.y, vx = P.f * Math.cos(P.ang) * P.v, vy = Math.sin(P.ang) * P.v; const dt = 0.035, pts = [];
+  for (let i = 0; i < 70; i++) {
+    x += vx * dt; vy -= P.g * dt; y += vy * dt; if (y < 0 || Math.abs(x - player.x) > 13) break;
+    pts.push({ x, y });
+    for (const d of dummies) { const c = d.parts.chest.body.translation(); if (Math.abs(c.x - x) < 0.22 && y < 1.9 && y > 0.1) return { pts, hit: true, end: { x, y } }; }
+  }
+  return { pts, hit: false, end: { x, y } };
+}
+// the dotted path while you pull back (same plan the throw will use, so it lands where it shows)
+function drawAim() {
+  if (!player.aim || !player.loaded || !rig) return;
+  const k = player.loaded, col = SPELLS[k].col, h = rig.hand, P = aimPlan(k, player.aim, h), t0 = performance.now() / 1000;
+  const dot = (x, y, r, a = 1) => { ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(SX(x), SY(y), r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; };
+  const ring = (x, R_, lbl) => { ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.beginPath(); ctx.ellipse(SX(x), SY(0), R_ * S, R_ * S * 0.28, 0, 0, 7); ctx.stroke(); ctx.restore();
+    if (lbl) { ctx.fillStyle = col; ctx.font = '800 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(lbl, SX(x), SY(0) + 22); } };
+  ctx.save(); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8;
+  if (P.kind === 'shot') {   // the shot's flight, a dot every step
+    const F = shotPath(P, h);
+    F.pts.forEach((q, i) => dot(q.x, q.y, Math.max(2, 5 - i * 0.05), 0.9 - i * 0.008));
+    if (F.hit) { ctx.restore(); ring(F.end.x, 0.35, 'HIT'); return; }
+    if (F.end.y < 0.3) { ctx.restore(); ring(F.end.x, P.g ? 0.6 : 0.25); return; }
+  } else if (P.kind === 'lob') {   // the orb's arc to the spot, and a ring where it will act
+    const T = P.T, g = 16, vx = (P.tx - h.x) / T, vy = (0.05 - h.y + 0.5 * g * T * T) / T;
+    for (let i = 1; i <= 16; i++) { const t = T * i / 16; dot(h.x + vx * t, h.y + vy * t - 0.5 * g * t * t, 4, 0.85); }
+    ctx.restore(); ring(P.tx, WALL_K[k] ? 0.25 : k === 'steam' ? 1.6 : k === 'ice' ? 0.45 : 0.35, P.target ? 'ON TARGET' : ''); return;
+  } else if (P.kind === 'wave') {   // how far the wave will roll
+    for (let x = 0.4; x < P.max; x += 0.3) dot(player.x + P.f * x, 0.12 + 0.05 * Math.sin(x * 3 - t0 * 8), 4, 0.85 - 0.5 * x / P.max);
+    ctx.restore(); ring(player.x + P.f * P.max, 0.3, (P.max).toFixed(1) + ' m'); return;
+  } else if (P.kind === 'sky') {   // where the lightning will come down
+    for (let y = 4.2; y > 0.1; y -= 0.3) dot(P.tx, y, 3.5, 0.8);
+    ctx.restore(); ring(P.tx, 0.4, P.target ? 'ON TARGET' : ''); return;
+  }
+  ctx.restore();
 }
 function drawPlayer() {
   const r = rig; if (!r) return;
@@ -1222,7 +1295,9 @@ requestAnimationFrame(frame);
 
 // test hooks (tools/ml_test.py)
 window.__ml = { R, get world() { return world; }, get dummies() { return dummies; }, player, classify, loadSpell, throwSpell, padRects, ends, TUNE, resetDummies, SPELLS,
-  get lastRead() { return lastRead; }, get lastHit() { return lastHit; }, get shots() { return shots; }, get kins() { return kins; }, get rig() { return rig; }, setIncoming: v => { incoming = v; }, get stats() { return ballStats; },
+  get lastRead() { return lastRead; }, get lastHit() { return lastHit; }, get shots() { return shots; }, get kins() { return kins; }, get rig() { return rig; }, setIncoming: v => { incoming = v; }, aimFromPull, get aim() { return player.aim; },
+  predict: (k, aim) => { const P = aimPlan(k, aim, rig.hand); if (P.kind === 'shot') { const F = shotPath(P, rig.hand); return { kind: P.kind, hit: F.hit, x: F.end.x }; }
+    return { kind: P.kind, hit: !!P.target, x: P.tx, max: P.max }; }, get stats() { return ballStats; },
   readLink, readDrawing, LINKS, LINK_KEYS, books, linkGuide, openTrainer, tr, renderBooks, get clouds() { return clouds; }, get timers() { return timers; },
   setBook: (k, learned, charges) => { books[k].learned = learned; books[k].charges = charges; saveBooks(); renderBooks(); } };
 </script>
